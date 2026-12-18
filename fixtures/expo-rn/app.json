@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Expo RN Fixture",
+    "slug": "expo-rn-fixture",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.zetilace.sieve.expo"
+    },
+    "android": {
+      "package": "dev.zetilace.sieve.expo"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FAF9F5",
+          "imageWidth": 120
+        }
+      ]
+    ]
+  }
+}

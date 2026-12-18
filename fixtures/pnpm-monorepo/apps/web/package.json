@@ -1,0 +1,13 @@
+{
+  "name": "@fixture/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@fixture/shared": "workspace:*",
+    "ms": "^2.1.3"
+  }
+}
