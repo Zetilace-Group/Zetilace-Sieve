@@ -1,0 +1,30 @@
+{
+  "name": "@zetilace/sieve-reporter",
+  "version": "0.1.0",
+  "description": "Deterministic JSON, SARIF, and offline editorial HTML reporting for Zetilace Sieve.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@zetilace/sieve-graph": "workspace:*"
+  }
+}
