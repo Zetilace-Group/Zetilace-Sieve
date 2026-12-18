@@ -27,5 +27,8 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   }
 }

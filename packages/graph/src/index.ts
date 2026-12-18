@@ -1,22 +1,10 @@
+export type { GraphInputErrorCode } from "./errors.js";
+export { GraphInputError, UnsupportedLockfileError } from "./errors.js";
 export type {
-  AdapterId,
-  ChangeImpactRecord,
-  CodeBoundary,
-  DependencyEdge,
-  DependencyGraph,
-  DependencyNode,
-  DependencySection,
-  DiagnosticRecord,
-  EvidenceRecord,
-  ImportKind,
-  LockfileKind,
-  PackageUsageRecord,
-  ProofStrength,
-  ReachabilityProof,
-  SchemaVersion,
-  SieveReport,
-  SieveSummary,
-  UsageStatus,
-  WorkspaceInfo,
-} from "./schema/core.js";
-export { SCHEMA_VERSION } from "./schema/core.js";
+  GraphBuildOptions,
+  GraphBuildResult,
+  TracePackageOptions,
+  TracePackageResult,
+} from "./graph.js";
+export { buildDependencyGraph, tracePackage } from "./graph.js";
+export * from "./schema/index.js";
