@@ -20,3 +20,16 @@ export type {
   WorkspaceInfo,
 } from "./core.js";
 export { SCHEMA_VERSION } from "./core.js";
+export {
+  canonicalizeCycle,
+  compareStringArrays,
+  compareText,
+  compareVersions,
+  sortCycles,
+  sortDependencyGraph,
+  sortDiagnostics,
+  sortDuplicates,
+  sortEdges,
+  sortNodes,
+  sortWorkspaces,
+} from "./sort.js";
