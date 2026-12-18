@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+
+# Lifecycle scripts are blocked by default; approve only what the build needs.
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,30 @@
+{
+  "name": "@zetilace/sieve-analyzer",
+  "version": "0.1.0",
+  "description": "AST usage analyzer for Zetilace Sieve — oxc parsing, module resolution, and framework adapters.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@zetilace/sieve-graph": "workspace:*"
+  }
+}

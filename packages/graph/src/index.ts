@@ -1,0 +1,22 @@
+export type {
+  AdapterId,
+  ChangeImpactRecord,
+  CodeBoundary,
+  DependencyEdge,
+  DependencyGraph,
+  DependencyNode,
+  DependencySection,
+  DiagnosticRecord,
+  EvidenceRecord,
+  ImportKind,
+  LockfileKind,
+  PackageUsageRecord,
+  ProofStrength,
+  ReachabilityProof,
+  SchemaVersion,
+  SieveReport,
+  SieveSummary,
+  UsageStatus,
+  WorkspaceInfo,
+} from "./schema/core.js";
+export { SCHEMA_VERSION } from "./schema/core.js";
