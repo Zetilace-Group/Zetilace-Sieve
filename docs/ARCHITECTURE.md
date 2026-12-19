@@ -122,3 +122,12 @@ export interface FrameworkAdapter {
 - Set safe file-size guards (e.g., skip minified bundle files > 2 MB with an explicit `INDETERMINATE` warning).
 - Enforce `maxDepth` on lockfile/graph traversal and iterative graph algorithms so cyclic or massive monorepos never crash with stack overflow.
 - HTML reporter must strictly escape all package names, file paths, and code snippets to prevent XSS inside generated reports.
+
+## 8. Optional MCP Companion (`@zetilace/sieve-mcp`)
+- **Isolation:** `@zetilace/sieve-mcp` is a separate publishable package that depends on the core workspace libraries (`graph`, `analyzer`, `intel`, `reachability`, `impact`, `reporter`) plus `@modelcontextprotocol/sdk` and `zod`. It is never imported by `@zetilace/sieve`, and the core CLI package does not depend on it.
+- **Transport & binary:** Stdio MCP server exposed as `zsieve-mcp` / `sieve-mcp`. The configured workspace root comes from `--root <dir>`, `SIEVE_MCP_ROOT`, or the process working directory; the root is canonicalized with `realpath`.
+- **Read-only tools:** `sieve_scan`, `sieve_trace`, `sieve_unused`, `sieve_reachability`, and `sieve_impact` are registered with read-only MCP annotations (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`).
+- **Validation:** Every tool has a strict Zod object schema rejecting unknown keys. Inputs are validated again inside the handler before execution. `packageName`, `adapter`, `maxPaths`, `advisory`, `workspace`, and paths are bounded and normalized.
+- **Path containment:** All path inputs (`path`, `cacheDir`, `from`, `to`) must be relative paths inside the configured workspace root. Absolute paths, `..` traversal segments, missing paths, and symlink escapes outside the canonical root are rejected before any analysis runs.
+- **Output contract:** Tools return deterministic JSON text content with `schemaVersion: "1.0.0"` and no `generatedAt` timestamp. `sieve_scan`, `sieve_reachability`, and `sieve_impact` return canonical `SieveReport` envelopes; `sieve_trace` and `sieve_unused` return focused deterministic JSON envelopes using the same repository metadata conventions as the core CLI.
+- **No CLI coupling:** The MCP server uses a small internal report builder over the core libraries instead of importing `@zetilace/sieve` CLI internals.
