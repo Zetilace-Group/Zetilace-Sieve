@@ -14,8 +14,31 @@ export type {
   UsageStatus,
   WorkspaceInfo,
 } from "@zetilace/sieve-graph";
-
-export type { AnalyzeUsageOptions, UsageAnalysisResult } from "./analyze.js";
+export type {
+  AdapterContext,
+  AdapterSelection,
+  AdapterWorkspace,
+  CollectAdapterPlanOptions,
+  FrameworkAdapter,
+  NonImportUsage,
+  WorkspaceAdapterPlan,
+} from "./adapters/index.js";
+export {
+  classifyBoundary,
+  classifyWorkspaceBoundary,
+  collectWorkspaceAdapterPlan,
+  detectAdapterIds,
+  FRAMEWORK_ADAPTERS,
+  getAdapter,
+  mergeAdapterResolverOverrides,
+  mergeResolverOverrideObjects,
+  primaryAdapterId,
+} from "./adapters/index.js";
+export type {
+  AnalyzeUsageOptions,
+  UsageAnalysisResult,
+  WorkspaceAdapterSummary,
+} from "./analyze.js";
 export { analyzeUsage } from "./analyze.js";
 export type {
   ExtractedReference,

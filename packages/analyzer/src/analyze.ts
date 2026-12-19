@@ -3,34 +3,52 @@ import path from "node:path";
 
 import type {
   AdapterId,
-  CodeBoundary,
   DependencyGraph,
   DiagnosticRecord,
   PackageUsageRecord,
 } from "@zetilace/sieve-graph";
-import { sortDiagnostics } from "@zetilace/sieve-graph";
+import { compareText, sortDiagnostics } from "@zetilace/sieve-graph";
 
+import {
+  type AdapterSelection,
+  classifyWorkspaceBoundary,
+  collectWorkspaceAdapterPlan,
+  mergeResolverOverrideObjects,
+  type WorkspaceAdapterPlan,
+} from "./adapters/index.js";
 import { extractFileImports } from "./extractor.js";
 import { buildUsageLedger, type UsageObservation } from "./ledger.js";
 import { workspaceForFile } from "./paths.js";
-import { createModuleResolver, type ResolverOverrides } from "./resolver.js";
+import { createModuleResolver, type ModuleResolver, type ResolverOverrides } from "./resolver.js";
 import { collectSourceFiles } from "./scanner.js";
 
 export interface AnalyzeUsageOptions {
-  /** Force an adapter id for evidence records; defaults to the owning workspace adapter or `node`. */
-  adapter?: AdapterId;
+  /**
+   * Framework adapter selection. `"auto"` (the default) detects every
+   * applicable adapter per workspace; an id forces that adapter.
+   */
+  adapter?: AdapterSelection;
   maxFileSizeBytes?: number;
   extraIgnoredDirectories?: readonly string[];
   followGitignore?: boolean;
   /** Maximum shortest graph paths stored per package usage record (default 5). */
   maxPathsPerPackage?: number;
-  /** Resolver overrides reserved for framework adapters (extensions, main fields, aliases). */
+  /** Extra resolver overrides merged after adapter-derived overrides. */
   resolverOverrides?: ResolverOverrides;
+}
+
+export interface WorkspaceAdapterSummary {
+  workspace: string;
+  path: string;
+  adapters: AdapterId[];
+  entryPoints: string[];
 }
 
 export interface UsageAnalysisResult {
   usage: PackageUsageRecord[];
   diagnostics: DiagnosticRecord[];
+  /** Detected adapters and entry points per workspace (canonical order). */
+  adapters: WorkspaceAdapterSummary[];
 }
 
 function diagnosticKey(diagnostic: DiagnosticRecord): string {
@@ -53,10 +71,34 @@ function dedupeDiagnostics(diagnostics: readonly DiagnosticRecord[]): Diagnostic
   return sortDiagnostics([...unique.values()]);
 }
 
+function sortedWorkspaces(graph: DependencyGraph) {
+  return [...graph.workspaces].sort((a, b) => {
+    const byName = compareText(a.name, b.name);
+    return byName !== 0 ? byName : compareText(a.path, b.path);
+  });
+}
+
+function adapterSummaries(
+  plans: ReadonlyMap<string, WorkspaceAdapterPlan>,
+): WorkspaceAdapterSummary[] {
+  return [...plans.values()]
+    .map((plan) => ({
+      workspace: plan.workspace,
+      path: plan.workspacePath,
+      adapters: [...plan.adapters],
+      entryPoints: [...plan.entryPoints],
+    }))
+    .sort((a, b) => {
+      const byWorkspace = compareText(a.workspace, b.workspace);
+      return byWorkspace !== 0 ? byWorkspace : compareText(a.path, b.path);
+    });
+}
+
 /**
- * Runs the Phase 3 analyzer pipeline for a repository: deterministic source
- * walk, AST extraction (with lazy Flow fallback), module resolution, and usage
- * ledger classification against the dependency graph.
+ * Runs the analyzer pipeline for a repository: deterministic source walk, AST
+ * extraction (with lazy Flow fallback), framework adapter detection, module
+ * resolution, boundary tagging, and usage ledger classification against the
+ * dependency graph.
  */
 export async function analyzeUsage(
   rootDir: string,
@@ -76,18 +118,32 @@ export async function analyzeUsage(
   }
   const scan = await collectSourceFiles(rootAbs, scanOptions);
 
-  const resolverOptions: Parameters<typeof createModuleResolver>[0] = {
-    rootDir: rootAbs,
-    workspaces: graph.workspaces,
-  };
-  if (options.resolverOverrides !== undefined) {
-    resolverOptions.overrides = options.resolverOverrides;
+  const plans = new Map<string, WorkspaceAdapterPlan>();
+  for (const workspace of sortedWorkspaces(graph)) {
+    const plan = await collectWorkspaceAdapterPlan(rootAbs, workspace, {
+      adapter: options.adapter ?? "auto",
+    });
+    plans.set(workspace.name, plan);
   }
-  const resolver = createModuleResolver(resolverOptions);
+
+  const resolvers = new Map<string, ModuleResolver>();
+  for (const plan of plans.values()) {
+    const overrides = mergeResolverOverrideObjects(
+      plan.resolverOverrides,
+      options.resolverOverrides,
+    );
+    const resolverOptions: Parameters<typeof createModuleResolver>[0] = {
+      rootDir: rootAbs,
+      workspaces: graph.workspaces,
+    };
+    if (overrides !== undefined) {
+      resolverOptions.overrides = overrides;
+    }
+    resolvers.set(plan.workspace, createModuleResolver(resolverOptions));
+  }
 
   const diagnostics: DiagnosticRecord[] = [...scan.diagnostics];
   const observations: UsageObservation[] = [];
-  const boundary: CodeBoundary = "unknown";
 
   for (const file of scan.files) {
     let sourceText: string;
@@ -112,7 +168,14 @@ export async function analyzeUsage(
     if (owner === undefined) {
       continue;
     }
-    const adapter = options.adapter ?? owner.adapters[0] ?? "node";
+    const plan = plans.get(owner.name);
+    const resolver = resolvers.get(owner.name);
+    if (plan === undefined || resolver === undefined) {
+      continue;
+    }
+
+    const boundary = classifyWorkspaceBoundary(plan, file.relativePath, sourceText);
+    const configFiles = new Set(plan.configFiles);
 
     for (const reference of extraction.references) {
       const resolution = resolver.resolve(file.relativePath, reference.specifier);
@@ -133,6 +196,20 @@ export async function analyzeUsage(
       if (resolution.packageName === undefined) {
         continue;
       }
+
+      let importKind = reference.importKind;
+      let proof = reference.proof;
+      let note = reference.note;
+      if (
+        configFiles.has(file.relativePath) &&
+        importKind !== "type-only" &&
+        importKind !== "jsx-runtime"
+      ) {
+        importKind = "config-plugin";
+        proof = "ADAPTER";
+        note = "Framework config file";
+      }
+
       const observation: UsageObservation = {
         workspace: owner.name,
         file: file.relativePath,
@@ -140,16 +217,37 @@ export async function analyzeUsage(
         column: reference.column,
         specifier: reference.specifier,
         packageName: resolution.packageName,
-        importKind: reference.importKind,
+        importKind,
         boundary,
-        proof: reference.proof,
-        adapter,
+        proof,
+        adapter: plan.primaryAdapter,
       };
       if (resolution.resolvedPath !== undefined) {
         observation.resolvedPath = resolution.resolvedPath;
       }
-      if (reference.note !== undefined) {
-        observation.note = reference.note;
+      if (note !== undefined) {
+        observation.note = note;
+      }
+      observations.push(observation);
+    }
+  }
+
+  for (const plan of plans.values()) {
+    for (const usage of plan.nonImportUsages) {
+      const observation: UsageObservation = {
+        workspace: plan.workspace,
+        file: usage.file,
+        line: usage.line,
+        column: usage.column,
+        specifier: usage.specifier,
+        packageName: usage.packageName,
+        importKind: usage.importKind,
+        boundary: usage.boundary,
+        proof: usage.proof,
+        adapter: usage.adapter,
+      };
+      if (usage.note !== undefined) {
+        observation.note = usage.note;
       }
       observations.push(observation);
     }
@@ -166,5 +264,5 @@ export async function analyzeUsage(
   }
   const usage = buildUsageLedger(ledgerInput);
 
-  return { usage, diagnostics: allDiagnostics };
+  return { usage, diagnostics: allDiagnostics, adapters: adapterSummaries(plans) };
 }
