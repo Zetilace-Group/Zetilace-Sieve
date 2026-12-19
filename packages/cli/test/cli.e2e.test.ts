@@ -12,6 +12,7 @@ const DIST_ARTIFACTS = [
   CLI_ENTRY,
   path.join(REPO_ROOT, "packages/graph/dist/index.js"),
   path.join(REPO_ROOT, "packages/analyzer/dist/index.js"),
+  path.join(REPO_ROOT, "packages/intel/dist/index.js"),
   path.join(REPO_ROOT, "packages/reporter/dist/index.js"),
 ];
 
@@ -179,7 +180,7 @@ describe("zsieve CLI (E2E)", () => {
     expect(help.status).toBe(0);
     expect(help.stderr).toBe("");
     expect(help.stdout).toMatch(/USAGE/i);
-    for (const command of ["scan", "trace", "unused", "report"]) {
+    for (const command of ["scan", "trace", "unused", "report", "intel"]) {
       expect(help.stdout).toContain(command);
     }
 
@@ -199,6 +200,21 @@ describe("zsieve CLI (E2E)", () => {
     const reportHelp = runCli(["report", "--help"]);
     expect(reportHelp.status).toBe(0);
     expect(reportHelp.stdout).toContain("--theme");
+
+    const intelHelp = runCli(["intel", "--help"]);
+    expect(intelHelp.status).toBe(0);
+    expect(intelHelp.stdout).toMatch(/USAGE/i);
+    expect(intelHelp.stdout).toContain("sync");
+    expect(intelHelp.stdout).toContain("status");
+
+    const intelSyncHelp = runCli(["intel", "sync", "--help"]);
+    expect(intelSyncHelp.status).toBe(0);
+    expect(intelSyncHelp.stdout).toContain("--from");
+    expect(intelSyncHelp.stdout).toContain("--cache-dir");
+
+    const intelStatusHelp = runCli(["intel", "status", "--help"]);
+    expect(intelStatusHelp.status).toBe(0);
+    expect(intelStatusHelp.stdout).toContain("--cache-dir");
   });
 
   it("maps malformed input and configuration errors to exit code 2", () => {
@@ -218,6 +234,25 @@ describe("zsieve CLI (E2E)", () => {
         pattern: /Unknown workspace/i,
       },
       { args: ["scan", ".tmp-cli-e2e-missing-dir"], pattern: /No package\.json/i },
+      { args: ["intel", "frobnicate"], pattern: /Unknown intel subcommand/i },
+      { args: ["intel", "sync"], pattern: /Missing required option --from/i },
+      { args: ["intel", "sync", "--from"], pattern: /Missing value/i },
+      {
+        args: ["intel", "sync", "--from", "fixtures/osv-sample", "--bogus"],
+        pattern: /Unknown option/i,
+      },
+      {
+        args: ["intel", "sync", "--from", "fixtures/osv-sample", "extra"],
+        pattern: /Too many positional/i,
+      },
+      {
+        args: ["intel", "sync", "--from", "fixtures/osv-sample", "--format", "xml"],
+        pattern: /Invalid|Expected/i,
+      },
+      {
+        args: ["intel", "sync", "--from", ".tmp-cli-e2e-missing-osv"],
+        pattern: /Unable to read OSV snapshot/i,
+      },
     ];
     for (const testCase of cases) {
       const result = runCli(testCase.args);
@@ -243,6 +278,21 @@ describe("zsieve CLI (E2E)", () => {
     expect(unsupported.status).toBe(2);
     expect(unsupported.stdout).toBe("");
     expect(unsupported.stderr).toMatch(/bun\.lockb|Binary lockfile/i);
+
+    const badSnapshotDir = path.join(tempRoot, "bad-osv-snapshot");
+    fs.mkdirSync(badSnapshotDir, { recursive: true });
+    fs.writeFileSync(path.join(badSnapshotDir, "broken.json"), "{ invalid json");
+    const badSync = runCli([
+      "intel",
+      "sync",
+      "--from",
+      badSnapshotDir,
+      "--cache-dir",
+      path.join(tempRoot, "bad-osv-cache"),
+    ]);
+    expect(badSync.status).toBe(2);
+    expect(badSync.stdout).toBe("");
+    expect(badSync.stderr).toMatch(/Invalid OSV snapshot JSON/i);
   });
 
   it("scans every fixture in text, JSON, SARIF, and HTML formats", () => {
@@ -611,6 +661,134 @@ describe("zsieve CLI (E2E)", () => {
     const stdoutHtml = runCli(["report", "fixtures/node-basic"]);
     expect(stdoutHtml.status).toBe(0);
     expect(stdoutHtml.stdout).toMatch(/<!DOCTYPE html>/i);
+  });
+
+  it("syncs local OSV snapshots into the offline SQLite cache and reports status", () => {
+    const cacheDir = path.join(tempRoot, "intel-cache");
+    const syncArgs = [
+      "intel",
+      "sync",
+      "--from",
+      "fixtures/osv-sample",
+      "--cache-dir",
+      cacheDir,
+      "--format",
+      "json",
+    ];
+    const first = runCli(syncArgs);
+    expect(first.status).toBe(0);
+    expect(first.stderr).toBe("");
+    const payload = parseJson<{
+      schemaVersion: string;
+      command: string;
+      result: {
+        filesScanned: number;
+        advisoriesImported: number;
+        affectedEntriesImported: number;
+        packageMetadataImported: number;
+        skippedAdvisories: number;
+        skippedPackageMetadata: number;
+      };
+      status: {
+        initialized: boolean;
+        schemaVersion: number | null;
+        advisoryCount: number;
+        affectedEntryCount: number;
+        packageMetadataCount: number;
+        latestModifiedAt: string | null;
+        sources: string[];
+      };
+    }>(first.stdout);
+    expect(payload.schemaVersion).toBe("1.0.0");
+    expect(payload.command).toBe("intel sync");
+    expect(payload.result).toEqual({
+      filesScanned: 3,
+      advisoriesImported: 5,
+      affectedEntriesImported: 5,
+      packageMetadataImported: 3,
+      skippedAdvisories: 1,
+      skippedPackageMetadata: 1,
+    });
+    expect(payload.status).toEqual({
+      initialized: true,
+      schemaVersion: 1,
+      advisoryCount: 5,
+      affectedEntryCount: 5,
+      packageMetadataCount: 3,
+      latestModifiedAt: "2026-01-19T00:00:00Z",
+      sources: ["advisories.json", "extra-advisory.json", "packages.json"],
+    });
+    expect(fs.existsSync(path.join(cacheDir, "intel.sqlite"))).toBe(true);
+
+    const second = runCli(syncArgs);
+    expect(second.status).toBe(0);
+    expect(second.stderr).toBe("");
+    expect(second.stdout).toBe(first.stdout);
+
+    const statusResult = runCli(["intel", "status", "--cache-dir", cacheDir, "--format", "json"]);
+    expect(statusResult.status).toBe(0);
+    expect(statusResult.stderr).toBe("");
+    const statusPayload = parseJson<{ schemaVersion: string; command: string; status: unknown }>(
+      statusResult.stdout,
+    );
+    expect(statusPayload.schemaVersion).toBe("1.0.0");
+    expect(statusPayload.command).toBe("intel status");
+    expect(statusPayload.status).toEqual(payload.status);
+
+    const syncText = runCli([
+      "intel",
+      "sync",
+      "--from",
+      "fixtures/osv-sample",
+      "--cache-dir",
+      path.join(tempRoot, "intel-text"),
+    ]);
+    expect(syncText.status).toBe(0);
+    expect(syncText.stdout).toContain("Intel Sync");
+    expect(syncText.stdout).toContain("Advisories imported: 5");
+    expect(syncText.stdout).not.toContain("\u001b[");
+
+    const statusText = runCli(["intel", "status", "--cache-dir", cacheDir]);
+    expect(statusText.status).toBe(0);
+    expect(statusText.stdout).toContain("Intel Status");
+    expect(statusText.stdout).toContain("Status: initialized (schema 1)");
+    expect(statusText.stdout).toContain("Advisories: 5");
+
+    const missingDir = path.join(tempRoot, "intel-not-initialized");
+    const missingStatus = runCli([
+      "intel",
+      "status",
+      "--cache-dir",
+      missingDir,
+      "--format",
+      "json",
+    ]);
+    expect(missingStatus.status).toBe(0);
+    expect(
+      parseJson<{ status: { initialized: boolean; advisoryCount: number } }>(missingStatus.stdout)
+        .status,
+    ).toMatchObject({ initialized: false, advisoryCount: 0 });
+    expect(fs.existsSync(path.join(missingDir, "intel.sqlite"))).toBe(false);
+
+    const missingText = runCli(["intel", "status", "--cache-dir", missingDir]);
+    expect(missingText.status).toBe(0);
+    expect(missingText.stdout).toContain("not initialized");
+
+    const defaultCwd = path.join(tempRoot, "intel-default-cwd");
+    fs.mkdirSync(defaultCwd, { recursive: true });
+    const defaultSync = runCli(
+      ["intel", "sync", "--from", path.join(REPO_ROOT, "fixtures/osv-sample"), "--format", "json"],
+      { cwd: defaultCwd },
+    );
+    expect(defaultSync.status).toBe(0);
+    expect(defaultSync.stderr).toBe("");
+    expect(fs.existsSync(path.join(defaultCwd, ".sieve", "intel.sqlite"))).toBe(true);
+    const defaultStatus = runCli(["intel", "status", "--format", "json"], { cwd: defaultCwd });
+    expect(defaultStatus.status).toBe(0);
+    expect(
+      parseJson<{ status: { initialized: boolean; advisoryCount: number } }>(defaultStatus.stdout)
+        .status,
+    ).toMatchObject({ initialized: true, advisoryCount: 5 });
   });
 
   it("escapes hostile package names in HTML reports (XSS smoke)", () => {

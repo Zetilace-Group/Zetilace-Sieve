@@ -217,11 +217,14 @@ function collectScriptUsages(
 }
 
 function typePackageName(name: string, declared: ReadonlySet<string>): string | undefined {
-  if (declared.has(name)) {
-    return name;
+  if (name.startsWith("@types/")) {
+    return declared.has(name) ? name : undefined;
   }
-  const typesName = name.startsWith("@types/") ? name : `@types/${name}`;
-  return declared.has(typesName) ? typesName : undefined;
+  const typesName = `@types/${name}`;
+  if (declared.has(typesName)) {
+    return typesName;
+  }
+  return declared.has(name) ? name : undefined;
 }
 
 function rootConfigFiles(context: AdapterContext): string[] {

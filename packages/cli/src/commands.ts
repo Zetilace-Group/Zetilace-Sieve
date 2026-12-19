@@ -9,6 +9,14 @@ import {
   SCHEMA_VERSION,
   tracePackage,
 } from "@zetilace/sieve-graph";
+import {
+  DEFAULT_INTEL_CACHE_DIR,
+  getIntelStatus,
+  type IntelImportResult,
+  type IntelStatus,
+  importOsvSnapshot,
+  resolveIntelCacheDbPath,
+} from "@zetilace/sieve-intel";
 import { renderHtml, renderJson, renderSarif, renderTerminal } from "@zetilace/sieve-reporter";
 import { type ArgsDef, defineCommand } from "citty";
 
@@ -16,6 +24,8 @@ import { CliInputError, errorMessage } from "./errors.js";
 import { terminalSafe, withTrailingNewline } from "./output.js";
 import { type BuiltSieveReport, buildSieveReport, repositoryInfo, toolInfo } from "./report.js";
 import {
+  intelStatusOptionsSchema,
+  intelSyncOptionsSchema,
   reportOptionsSchema,
   scanOptionsSchema,
   traceOptionsSchema,
@@ -164,6 +174,38 @@ export const reportArgs = {
     type: "boolean",
     default: false,
     description: "Mark the report as offline",
+  },
+} satisfies ArgsDef;
+
+export const intelSyncArgs = {
+  from: {
+    type: "string",
+    description: "Offline OSV JSON snapshot file or directory",
+  },
+  "cache-dir": {
+    type: "string",
+    default: DEFAULT_INTEL_CACHE_DIR,
+    description: "Local SQLite cache directory",
+  },
+  format: {
+    type: "enum",
+    options: ["text", "json"],
+    default: "text",
+    description: "Output format",
+  },
+} satisfies ArgsDef;
+
+export const intelStatusArgs = {
+  "cache-dir": {
+    type: "string",
+    default: DEFAULT_INTEL_CACHE_DIR,
+    description: "Local SQLite cache directory",
+  },
+  format: {
+    type: "enum",
+    options: ["text", "json"],
+    default: "text",
+    description: "Output format",
   },
 } satisfies ArgsDef;
 
@@ -534,5 +576,127 @@ export const reportCommand = defineCommand({
     }
     await emit(content, options.out);
     return 0;
+  },
+});
+
+function displayCachePath(cacheDir: string): string {
+  const dbPath = resolveIntelCacheDbPath(cacheDir);
+  const relative = path.relative(process.cwd(), dbPath);
+  if (relative.length > 0 && !relative.startsWith("..") && !path.isAbsolute(relative)) {
+    return relative.split(path.sep).join("/");
+  }
+  return dbPath.split(path.sep).join("/");
+}
+
+function renderIntelSyncText(
+  cacheDir: string,
+  result: IntelImportResult,
+  status: IntelStatus,
+): string {
+  const lines = [
+    "Zetilace Sieve — Intel Sync",
+    `Cache: ${displayCachePath(cacheDir)}`,
+    `Files scanned: ${result.filesScanned}`,
+    `Advisories imported: ${result.advisoriesImported} (${result.affectedEntriesImported} npm affected entries)`,
+    `Package metadata imported: ${result.packageMetadataImported}`,
+    `Skipped: ${result.skippedAdvisories} advisories, ${result.skippedPackageMetadata} package metadata`,
+    `Cache status: ${status.advisoryCount} advisories · ${status.affectedEntryCount} affected entries · ${status.packageMetadataCount} package metadata`,
+  ];
+  return withTrailingNewline(terminalSafe(lines.join("\n")));
+}
+
+function renderIntelStatusText(cacheDir: string, status: IntelStatus): string {
+  const lines = ["Zetilace Sieve — Intel Status", `Cache: ${displayCachePath(cacheDir)}`];
+  if (!status.initialized) {
+    lines.push("Status: not initialized (run `zsieve intel sync --from <path>`)");
+  } else {
+    lines.push(`Status: initialized (schema ${status.schemaVersion})`);
+    lines.push(`Advisories: ${status.advisoryCount}`);
+    lines.push(`Affected entries: ${status.affectedEntryCount}`);
+    lines.push(`Package metadata: ${status.packageMetadataCount}`);
+    lines.push(`Latest modified: ${status.latestModifiedAt ?? "none"}`);
+    lines.push(`Sources: ${status.sources.length > 0 ? status.sources.join(", ") : "none"}`);
+  }
+  return withTrailingNewline(terminalSafe(lines.join("\n")));
+}
+
+export const intelSyncCommand = defineCommand({
+  meta: {
+    name: "sync",
+    description: "Import an offline OSV JSON snapshot into the local SQLite cache",
+  },
+  args: intelSyncArgs,
+  async run({ args }) {
+    const options = validateOptions(
+      intelSyncOptionsSchema,
+      {
+        from: args["from"],
+        cacheDir: args["cache-dir"],
+        format: args["format"],
+      },
+      "intel sync options",
+    );
+
+    const cacheDbPath = resolveIntelCacheDbPath(options.cacheDir);
+    const result = await importOsvSnapshot(options.from, cacheDbPath);
+    const status = getIntelStatus(cacheDbPath);
+
+    if (options.format === "json") {
+      const payload = {
+        schemaVersion: SCHEMA_VERSION,
+        tool: toolInfo(),
+        command: "intel sync",
+        result,
+        status,
+      };
+      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    } else {
+      process.stdout.write(renderIntelSyncText(options.cacheDir, result, status));
+    }
+    return 0;
+  },
+});
+
+export const intelStatusCommand = defineCommand({
+  meta: {
+    name: "status",
+    description: "Show the local offline SQLite intel cache status",
+  },
+  args: intelStatusArgs,
+  async run({ args }) {
+    const options = validateOptions(
+      intelStatusOptionsSchema,
+      {
+        cacheDir: args["cache-dir"],
+        format: args["format"],
+      },
+      "intel status options",
+    );
+
+    const cacheDbPath = resolveIntelCacheDbPath(options.cacheDir);
+    const status = getIntelStatus(cacheDbPath);
+    if (options.format === "json") {
+      const payload = {
+        schemaVersion: SCHEMA_VERSION,
+        tool: toolInfo(),
+        command: "intel status",
+        status,
+      };
+      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    } else {
+      process.stdout.write(renderIntelStatusText(options.cacheDir, status));
+    }
+    return 0;
+  },
+});
+
+export const intelCommand = defineCommand({
+  meta: {
+    name: "intel",
+    description: "Manage the local offline OSV vulnerability cache",
+  },
+  subCommands: {
+    sync: intelSyncCommand,
+    status: intelStatusCommand,
   },
 });

@@ -33,6 +33,7 @@
       "@zetilace/sieve-graph": ["./packages/graph/src/index.ts"],
       "@zetilace/sieve-graph/schema": ["./packages/graph/src/schema/index.ts"],
       "@zetilace/sieve-analyzer": ["./packages/analyzer/src/index.ts"],
+      "@zetilace/sieve-intel": ["./packages/intel/src/index.ts"],
       "@zetilace/sieve-reporter": ["./packages/reporter/src/index.ts"]
     }
   }
