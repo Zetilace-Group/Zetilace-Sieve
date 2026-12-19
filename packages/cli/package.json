@@ -31,6 +31,7 @@
   "dependencies": {
     "@zetilace/sieve-analyzer": "workspace:*",
     "@zetilace/sieve-graph": "workspace:*",
+    "@zetilace/sieve-impact": "workspace:*",
     "@zetilace/sieve-intel": "workspace:*",
     "@zetilace/sieve-reachability": "workspace:*",
     "@zetilace/sieve-reporter": "workspace:*",

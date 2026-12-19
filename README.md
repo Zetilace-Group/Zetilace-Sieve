@@ -63,6 +63,9 @@ zsieve report . --out sieve-report.html --theme light
 # Import an offline OSV snapshot and prove vulnerability reachability
 zsieve intel sync --from osv-snapshot/ --cache-dir .sieve
 zsieve reach . --cache-dir .sieve --format json
+
+# Compare two local package API surfaces and map affected call sites
+zsieve impact report-kit fixtures/impact-dts/from fixtures/impact-dts/to --dir fixtures/impact-dts/app
 ```
 
 ### CLI Commands
@@ -75,7 +78,7 @@ zsieve reach . --cache-dir .sieve --format json
 | `zsieve report [dir]` | v0.1 | Standalone offline HTML report styled in Zetilace *Warm Editorial Minimalism* |
 | `zsieve intel sync` / `status` | v0.2 | Import and inspect offline OSV snapshots in a local SQLite cache |
 | `zsieve reach [dir]` | v0.2 | Boundary-aware call-graph vulnerability reachability proofs (`--advisory`, `--cache-dir`, `--format text\|json\|sarif\|html`, `--out`) |
-| `zsieve impact <pkg> <from> <to>` | v0.3 | `.d.ts` public API surface diff mapped to affected repo call sites |
+| `zsieve impact <pkg> <from> <to>` | v0.3 | `.d.ts` public API surface diff mapped to affected repo call sites (`--dir`, `--format text\|json\|html`, `--out`, `--adapter`, `--offline`, `--no-color`) |
 
 Both `zsieve` and `sieve` are exposed as CLI binaries (`zsieve` avoids collisions with RFC 5228 mail-filter tooling).
 

@@ -670,6 +670,59 @@ tbody tr:last-child td {
   overflow-wrap: anywhere;
 }
 
+.impact-card {
+  padding: 14px 0;
+  border-top: 1px solid var(--border-hairline);
+  break-inside: avoid;
+}
+
+.impact-card:last-child {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.impact-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px 12px;
+}
+
+.impact-status {
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  letter-spacing: 0.05em;
+}
+
+.impact-status--removed {
+  color: var(--status-critical);
+}
+
+.impact-status--signature {
+  color: var(--status-warn);
+}
+
+.impact-status--type {
+  color: var(--status-warn);
+}
+
+.impact-status--added {
+  color: var(--status-used);
+}
+
+.impact-usage-label {
+  display: block;
+  margin: 10px 0 0;
+}
+
+.impact-usage-list {
+  margin-top: 6px;
+}
+
+.impact-empty {
+  margin: 8px 0 0;
+  padding: 0;
+}
+
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -735,6 +788,7 @@ tbody tr:last-child td {
   .proof-details,
   .evidence-list li,
   .proof-card,
+  .impact-card,
   .footer {
     break-inside: avoid;
   }

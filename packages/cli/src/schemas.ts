@@ -67,6 +67,18 @@ export const reachOptionsSchema = v.object({
   color: v.boolean(),
 });
 
+export const impactOptionsSchema = v.object({
+  pkg: nonEmptyString,
+  from: nonEmptyString,
+  to: nonEmptyString,
+  dir: nonEmptyString,
+  format: v.picklist(["text", "json", "html"]),
+  out: v.optional(nonEmptyString),
+  adapter: adapterSelectionSchema,
+  offline: v.boolean(),
+  color: v.boolean(),
+});
+
 export const intelSyncOptionsSchema = v.object({
   from: nonEmptyString,
   cacheDir: nonEmptyString,
@@ -83,6 +95,7 @@ export type TraceCliOptions = v.InferOutput<typeof traceOptionsSchema>;
 export type UnusedCliOptions = v.InferOutput<typeof unusedOptionsSchema>;
 export type ReportCliOptions = v.InferOutput<typeof reportOptionsSchema>;
 export type ReachCliOptions = v.InferOutput<typeof reachOptionsSchema>;
+export type ImpactCliOptions = v.InferOutput<typeof impactOptionsSchema>;
 export type IntelSyncCliOptions = v.InferOutput<typeof intelSyncOptionsSchema>;
 export type IntelStatusCliOptions = v.InferOutput<typeof intelStatusOptionsSchema>;
 

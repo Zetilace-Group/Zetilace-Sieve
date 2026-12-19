@@ -1,6 +1,6 @@
 # Test Fixtures — Zetilace Sieve
 
-This directory contains minimal, self-contained, deterministic repositories used to verify `@zetilace/sieve-graph`, `@zetilace/sieve-analyzer`, `@zetilace/sieve-intel`, `@zetilace/sieve-reporter`, and CLI end-to-end tests.
+This directory contains minimal, self-contained, deterministic repositories used to verify `@zetilace/sieve-graph`, `@zetilace/sieve-analyzer`, `@zetilace/sieve-intel`, `@zetilace/sieve-reachability`, `@zetilace/sieve-impact`, `@zetilace/sieve-reporter`, and CLI end-to-end tests.
 
 **Important:** Never run `npm install` or `pnpm install` inside fixture folders. No `node_modules/` should ever exist here; lockfiles are hand-crafted to mirror real registry formats so tests stay fast, offline, and deterministic.
 
@@ -26,11 +26,11 @@ This directory contains minimal, self-contained, deterministic repositories used
 | :--- | :--- | :--- |
 | `reachability-app/` | npm `package-lock.json` (v3) + local OSV snapshot + Next.js App Router workspace | Boundary-aware TS call-graph proofs: direct barrel re-export reach (`vuln-direct`), transitive reach through a wrapper (`safe-wrapper` → `deep-vuln`) inside a `"use client"` component, declared-but-unreached advisory (`unused-vuln`), server-only advisory reached from an API route (`server-vault`), and dynamic computed handler dispatch (`dyn-vuln`) downgraded to `INDETERMINATE` |
 
-## Planned Fixture (v0.3)
+## v0.3 Change Impact Fixture (Phase 9)
 
-| Fixture | Milestone | Purpose |
-| :--- | :---: | :--- |
-| `impact-dts/` | Phase 9 | Paired `.d.ts` package snapshots (`from/` vs `to/`) testing `REMOVED`, `SIGNATURE_CHANGED`, `TYPE_INCOMPATIBLE`, `ADDED`, and a breaking change with 0 impacted call sites |
+| Fixture | Format | What It Verifies |
+| :--- | :--- | :--- |
+| `impact-dts/` | Paired `.d.ts` package snapshots (`from/` `report-kit@1.0.0`, `to/` `report-kit@2.0.0`) + npm v3 app workspace | Public API surface diff (`REMOVED` exports/methods, `SIGNATURE_CHANGED` arity/optionality, `TYPE_INCOMPATIBLE` interface shape, `ADDED` export) mapped to application call sites, including an unused breaking export with 0 impacted call sites |
 
 ## Rules for Adding or Modifying Fixtures
 
@@ -62,3 +62,10 @@ This directory contains minimal, self-contained, deterministic repositories used
 - **Offline module resolution:** fixtures intentionally contain no `node_modules/`. `tsconfig.json` maps each vulnerable package name to a tiny TypeScript stub under `stubs/<package>/index.ts` so the TypeScript compiler can resolve call declarations offline. Because `@zetilace/sieve-analyzer` also honors `tsconfig` paths, usage records for these local-stub-mapped packages are classified as local rather than external; Phase 8 assertions target the `reachability` proofs and CLI reach outputs.
 - **Application graph:** `app/page.tsx` (Server Component entry) calls `renderTemplate` through `app/lib/barrel.ts` (`export * from "vuln-direct"`) and renders `<ClientPanel />` (`"use client"`), which calls `formatReport` from `safe-wrapper`; that wrapper calls `riskyFormat` from the transitive `deep-vuln`. `app/api/admin/route.ts` calls `readSecret` from `server-vault` on the server boundary. `app/api/trigger/route.ts` aliases the `dyn-vuln` namespace into `handlers` and calls `handlers[action]("payload")`, which must downgrade to `INDETERMINATE`. `unused-vuln` is declared but never imported or called.
 - **`reachability-app/osv-snapshot/advisories.json`:** 5 OSV advisories (`OSV-REACH-0001`–`0005`) with SEMVER ranges matching fixture versions and next-patch `fixed` boundaries. Expected proofs: `0001` `REACHABLE` (`server`, `app/page.tsx`, direct barrel call), `0002` `REACHABLE` (`client`, transitive `deep-vuln` call), `0003` `UNREACHABLE` (`unused-vuln`), `0004` `REACHABLE` (`server`, `app/api/admin/route.ts`), `0005` `INDETERMINATE` (`dyn-vuln` dynamic dispatch).
+
+## Format Notes (Phase 9)
+
+- **`impact-dts/from/` + `impact-dts/to/`:** Minimal `report-kit` package snapshots (`package.json` + `index.d.ts`) at `1.0.0` and `2.0.0`. `from` exports interface `ReportOptions`, `apiVersion`, `createClient(host, timeoutMs?)`, `legacyExport`, class `Reporter` (`format`, `legacyFormat`), and `unusedBreaking`. `to` makes `ReportOptions.timeoutMs` required, adds `retries`, changes `createClient` to three required parameters, removes `legacyExport`, `Reporter.legacyFormat`, and `unusedBreaking`, and adds `streamReport` while keeping `apiVersion`, `Reporter`, and `Reporter.format` unchanged.
+- **`impact-dts/app/`:** npm lockfile v3 workspace `impact-dts-app` declaring `report-kit: ^1.0.0` (lockfile trimmed to the single direct node). `src/main.ts` imports and calls `createClient`, `legacyExport`, `Reporter`, `Reporter.legacyFormat`, and types `ReportOptions`, while intentionally never referencing `unusedBreaking` or `streamReport`.
+- **Offline resolution:** fixture repos contain no `node_modules/`. The impact engine loads the baseline `from/index.d.ts` surface and supplies it to the TypeScript program as the resolved module for `report-kit`, so removed/changed symbols still map from `app/src/main.ts` without network access.
+- **Expected impact:** 6 change records — `ReportOptions` `TYPE_INCOMPATIBLE`, `Reporter.legacyFormat` `REMOVED`, `createClient` `SIGNATURE_CHANGED`, `legacyExport` `REMOVED`, `streamReport` `ADDED`, and `unusedBreaking` `REMOVED` with 0 affected call sites; 7 impacted call-site locations total (import + reference locations in `src/main.ts`).
