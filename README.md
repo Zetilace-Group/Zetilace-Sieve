@@ -3,7 +3,7 @@
 > **From declared packages to proven reachability.**  
 > Deterministic, local-first software dependency intelligence for the TypeScript & JavaScript ecosystem — built by **Zetilace** (*Labs × Systems*). *From First Logic to Infinite Scale.*
 
-[![Status: v0.3 Release Ready](https://img.shields.io/badge/status-v0.3_release_ready-D97757?style=flat-square)](#roadmap)
+[![Status: v1.0.0](https://img.shields.io/badge/status-v1.0.0-D97757?style=flat-square)](#roadmap)
 [![Ecosystem: TypeScript / JS](https://img.shields.io/badge/ecosystem-TS_%2F_JS-191919?style=flat-square)](#supported-ecosystems--lockfiles)
 [![Mode: Local-First & Offline](https://img.shields.io/badge/mode-local--first_%2F_offline-5C5A55?style=flat-square)](#privacy--offline-guarantee)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2E5A44?style=flat-square)](LICENSE)
@@ -46,13 +46,13 @@ Every package in a workspace is classified with explicit proof strength:
 **Requirements:** Node.js `>=22.18.0`; npm, pnpm, or another Node package manager. The repository itself is developed with `pnpm@12.30.1` (see `packageManager` in `package.json`).
 
 ```bash
-# Once published to the npm registry
+# Published release
 pnpm add -D @zetilace/sieve
 # or globally
 pnpm add -g @zetilace/sieve
 ```
 
-> **Release status:** Source-complete through Phase 10 (v0.3 release readiness). Registry publication of `@zetilace/sieve` and `@zetilace/sieve-mcp` is pending final release checks; until then, build and run directly from this monorepo:
+> **Release status:** v1.0.0 is the first stable release; all eight workspace packages are versioned `1.0.0` against JSON `schemaVersion` `1.0.0`. Registry publication of `@zetilace/sieve@1.0.0` and `@zetilace/sieve-mcp@1.0.0` is performed from the tagged release commit. You can always build and run directly from this monorepo:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -203,7 +203,7 @@ Sieve audits itself with the built CLI (`node packages/cli/dist/index.js scan . 
 - **v0.1 (MVP):** Graph Engine, AST Code Usage Analyzer, 4 framework adapters, JSON/SARIF/HTML editorial reporter, CLI, and self-scan dogfooding. **Complete.**
 - **v0.2:** Offline OSV intelligence (`@zetilace/sieve-intel`) and lazy TS call-graph reachability (`@zetilace/sieve-reachability`). **Complete.**
 - **v0.3:** `.d.ts` Change Impact Engine (`@zetilace/sieve-impact`) and read-only MCP server (`@zetilace/sieve-mcp`) for AI coding agents. **Complete.**
-- **v1.0 readiness:** Hardened fixtures, CI workflow, reproducible real-world OSS teardown methodology, complete reference documentation, and release checklist. **Complete — registry publication pending final availability/version checks.**
+- **v1.0:** Hardened fixtures, CI workflow, reproducible real-world OSS teardown methodology, complete reference documentation, and release checklist. **Complete — released as `1.0.0`.**
 
 ## Engineering Philosophy & Contact
 
@@ -214,7 +214,7 @@ Built under **Zetilace** — *From First Logic to Infinite Scale.*
 - **Built for Compounding Scale** — clean schema contracts ready for CI and AI agents.
 - **Open & Accountable** — honest `INDETERMINATE` reporting and reproducible methods.
 
-Website: [zetilace.vercel.app](https://zetilace.vercel.app/) · GitHub: [@zetilace](https://github.com/zetilace) · LinkedIn: [Zetilace](https://linkedin.com/company/zetilace) · Email: `zetilace-hq@gmail.com`
+Website: [zetilace.vercel.app](https://zetilace.vercel.app/) · GitHub: [@Zetilace-Group](https://github.com/Zetilace-Group) · LinkedIn: [Zetilace](https://linkedin.com/company/zetilace) · Email: `zetilace-hq@gmail.com`
 
 ## License
 

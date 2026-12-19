@@ -1,8 +1,18 @@
 {
   "name": "@zetilace/sieve-analyzer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "AST usage analyzer for Zetilace Sieve \u2014 oxc parsing, module resolution, and framework adapters.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
+  "author": "Zetilace Group",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zetilace-Group/Zetilace-Sieve.git",
+    "directory": "packages/analyzer"
+  },
+  "homepage": "https://github.com/Zetilace-Group/Zetilace-Sieve#readme",
+  "bugs": {
+    "url": "https://github.com/Zetilace-Group/Zetilace-Sieve/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.18.0"
@@ -19,6 +29,9 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -60,7 +60,7 @@ Do NOT fetch Google Fonts over the network in generated HTML reports; specify pr
 4. **Declared vs Effective Summary (`03`):** Compact bar/ratio strip drawn with pure flat HTML/SVG (`#191919`, `#E5E0D8`, `#D97757`).
 5. **Diagnostics & Honest Limits (`04`):** Lists all `INDETERMINATE` dynamic constructs, Flow fallbacks, skipped large files, and unverified areas so auditors trust the report.
 6. **Optional v0.2/v0.3 Sections (`05` Reachability Proofs, `06` Change Impact):** Rendered only when present in JSON.
-7. **Footer:** Quiet attribution — `Generated locally by Zetilace Sieve · From First Logic to Infinite Scale.` + `github.com/zetilace/sieve`.
+7. **Footer:** Quiet attribution — `Generated locally by Zetilace Sieve · From First Logic to Infinite Scale.` + `github.com/Zetilace-Group/Zetilace-Sieve`.
 
 ## 5. Print / PDF Export CSS
 Include `@media print` rules:

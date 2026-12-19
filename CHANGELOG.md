@@ -4,7 +4,7 @@ All notable changes to **Zetilace Sieve** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) alongside JSON output `schemaVersion` (`1.0.0`).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-20
 
 ### Added
 
@@ -36,11 +36,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Repository policies: `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE` (MIT), and `docs/DESIGN_SYSTEM.md`, `docs/SPEC.md`, `docs/SCHEMA.md`, `docs/ARCHITECTURE.md`.
 
 ### Changed
+- All workspace packages (`graph`, `analyzer`, `intel`, `reporter`, `reachability`, `impact`, `cli`, `mcp`) are versioned `1.0.0`, published with `publishConfig.access: "public"`, and declare `license: "MIT"` plus canonical `repository`, `homepage`, and `bugs` metadata pointing to `Zetilace-Group/Zetilace-Sieve`.
+- Canonical repository links across README, CONTRIBUTING, SECURITY, PROGRESS, design system, SARIF `HELP_URI`, and the HTML report footer now point to `github.com/Zetilace-Group/Zetilace-Sieve`.
 - README now reflects the complete v0.3 implementation state, installation and source-build paths, full CLI reference, MCP server reference, self-audit dependency counts, and MIT license notice.
 - `docs/ARCHITECTURE.md` documents the isolated `@zetilace/sieve-mcp` package, stdio tools, and read-only path-containment model.
 - `docs/TEARDOWN_METHODOLOGY.md` clarifies the 3–5 repository benchmark portfolio and exact offline reproduction commands.
 
 ### Fixed
+- Node.js 22 CI verification: the `node:sqlite` `ExperimentalWarning` is filtered at module load so CLI commands keep a clean `stderr`, and the analyzer no longer emits `resolvedPath` for external packages resolved outside the analyzed repository root.
 - Dogfooding fixes discovered during earlier phases: NodeNext extension aliases, WASI resolver fallback and warning filtering, foreign nested-project exclusion, pnpm multi-document lockfile merging, `@types/*` preference in node adapter tsconfig handling, `node:sqlite` specifier preservation via `createRequire`, and local `tsconfig` `extends` chains.
 - Removed erroneous `--deterministic` flag mentions from documentation; deterministic JSON is always on by default.
 
@@ -49,4 +52,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - HTML report escaping, offline-only assets, file-size guards, iterative graph algorithms, and honest `INDETERMINATE` downgrades for dynamic code remain enforced.
 
 ## Version Policy
-- Package versions across the monorepo are currently `0.1.0` while release publication is pending; release notes will be finalized under `[Unreleased]` until the first tagged publication.
+- All workspace packages share a single version (`1.0.0` for this release) and the JSON contract is fixed at `schemaVersion: "1.0.0"`.
+- Versions are bumped together; breaking schema changes require a major version bump and an update to `docs/SCHEMA.md`.
+
+[1.0.0]: https://github.com/Zetilace-Group/Zetilace-Sieve/releases/tag/v1.0.0

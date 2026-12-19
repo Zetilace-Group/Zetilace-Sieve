@@ -28,7 +28,7 @@ Because Sieve analyzes arbitrary repositories and produces HTML reports, contrib
 If you discover a security issue in Zetilace Sieve (for example: XSS in report rendering, path traversal in the MCP server, crash/DoS on crafted lockfiles, or incorrect `UNREACHABLE` proof classification):
 
 - **Do not open a public GitHub issue** for unpatched vulnerabilities.
-- Use **GitHub Private Vulnerability Reporting** (Security Advisories) on `github.com/zetilace/sieve` once enabled, or email **`zetilace-hq@gmail.com`** with subject prefix `[SECURITY][Sieve]`.
+- Use **GitHub Private Vulnerability Reporting** (Security Advisories) on `github.com/Zetilace-Group/Zetilace-Sieve`, or email **`zetilace-hq@gmail.com`** with subject prefix `[SECURITY][Sieve]`.
 
 Please include:
 1. Affected package and version (or commit SHA).

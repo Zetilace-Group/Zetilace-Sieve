@@ -559,7 +559,7 @@ describe("renderHtml", () => {
     expect(html).toContain(
       "Generated locally by Zetilace Sieve · From First Logic to Infinite Scale.",
     );
-    expect(html).toContain("github.com/zetilace/sieve");
+    expect(html).toContain("github.com/Zetilace-Group/Zetilace-Sieve");
     expect(html).toContain('<details class="proof-details">');
     expect(html).toContain("src/App.tsx:4:15");
     expect(html).toContain("workspace:web → react@19.3.1");
