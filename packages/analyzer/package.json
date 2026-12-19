@@ -25,6 +25,10 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@zetilace/sieve-graph": "workspace:*"
+    "@babel/parser": "8.1.9",
+    "@oxc-resolver/binding-wasm32-wasi": "11.25.0",
+    "@zetilace/sieve-graph": "workspace:*",
+    "oxc-parser": "0.163.0",
+    "oxc-resolver": "11.25.0"
   }
 }
