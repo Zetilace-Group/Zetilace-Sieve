@@ -1,4 +1,3 @@
-import type { AnalyzeUsageOptions } from "@zetilace/sieve-analyzer";
 import { analyzeUsage } from "@zetilace/sieve-analyzer";
 import type {
   DependencyEdge,
@@ -9,7 +8,6 @@ import type {
 import { buildDependencyGraph } from "@zetilace/sieve-graph";
 import { describe, expect, it } from "vitest";
 
-import type { FixtureName } from "./helpers.js";
 import {
   expectCanonicalUsage,
   FIXTURE_NAMES,
@@ -18,19 +16,6 @@ import {
   requireRecord,
   withTempRepo,
 } from "./helpers.js";
-
-function optionsForFixture(name: FixtureName): AnalyzeUsageOptions {
-  switch (name) {
-    case "react-vite":
-      return { adapter: "react" };
-    case "nextjs-app":
-      return { adapter: "next" };
-    case "expo-rn":
-      return { adapter: "expo" };
-    default:
-      return {};
-  }
-}
 
 function lineColumn(line: string, needle: string): number {
   const index = line.indexOf(needle);
@@ -55,9 +40,8 @@ describe("analyzeUsage on fixtures", () => {
       const { graph, diagnostics: graphDiagnostics } = buildDependencyGraph(rootDir);
       expect(graphDiagnostics).toEqual([]);
 
-      const options = optionsForFixture(name);
-      const first = await analyzeUsage(rootDir, graph, options);
-      const second = await analyzeUsage(rootDir, graph, options);
+      const first = await analyzeUsage(rootDir, graph);
+      const second = await analyzeUsage(rootDir, graph);
 
       expect(JSON.stringify(second)).toBe(JSON.stringify(first));
       expectCanonicalUsage(first.usage);
@@ -85,7 +69,16 @@ describe("analyzeUsage on fixtures", () => {
     const rootDir = fixtureDir("node-basic");
     const { graph } = buildDependencyGraph(rootDir);
     const workspace = soleWorkspaceName(graph);
-    const { usage, diagnostics } = await analyzeUsage(rootDir, graph);
+    const { usage, diagnostics, adapters } = await analyzeUsage(rootDir, graph);
+
+    expect(adapters).toEqual([
+      {
+        workspace,
+        path: ".",
+        adapters: ["node"],
+        entryPoints: ["src/index.js"],
+      },
+    ]);
 
     const debug = requireRecord(usage, workspace, "debug");
     expect(debug.status).toBe("USED");
@@ -121,7 +114,26 @@ describe("analyzeUsage on fixtures", () => {
     // Dynamic require in dynamic-loader.js prevents guessing UNUSED for
     // declared but unobserved devDependencies in the same workspace.
     expect(requireRecord(usage, workspace, "es5-ext").status).toBe("INDETERMINATE");
-    expect(requireRecord(usage, workspace, "typescript").status).toBe("INDETERMINATE");
+
+    const typescript = requireRecord(usage, workspace, "typescript");
+    expect(typescript.status).toBe("CONFIG_OR_PLUGIN");
+    expect(typescript.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "package.json",
+          specifier: "tsc",
+          importKind: "script-bin",
+          proof: "ADAPTER",
+          adapter: "node",
+        }),
+        expect.objectContaining({
+          file: "tsconfig.json",
+          importKind: "config-plugin",
+          proof: "ADAPTER",
+          adapter: "node",
+        }),
+      ]),
+    );
     expect(usage.map((record) => record.packageName)).not.toContain("node:fs");
 
     expect(diagnostics).toEqual([
@@ -140,7 +152,16 @@ describe("analyzeUsage on fixtures", () => {
     const rootDir = fixtureDir("react-vite");
     const { graph } = buildDependencyGraph(rootDir);
     const workspace = soleWorkspaceName(graph);
-    const { usage, diagnostics } = await analyzeUsage(rootDir, graph, { adapter: "react" });
+    const { usage, diagnostics, adapters } = await analyzeUsage(rootDir, graph);
+
+    expect(adapters).toEqual([
+      {
+        workspace,
+        path: ".",
+        adapters: ["node", "react"],
+        entryPoints: ["index.html", "src/main.tsx"],
+      },
+    ]);
 
     const dayjs = requireRecord(usage, workspace, "dayjs");
     expect(dayjs.status).toBe("USED");
@@ -152,6 +173,7 @@ describe("analyzeUsage on fixtures", () => {
       line: 3,
       specifier: "dayjs",
       importKind: "type-only",
+      boundary: "client",
       proof: "PROVEN",
       adapter: "react",
     });
@@ -165,13 +187,48 @@ describe("analyzeUsage on fixtures", () => {
       expect(evidence.specifier).toBe("react/jsx-runtime");
       expect(evidence.proof).toBe("ADAPTER");
       expect(evidence.adapter).toBe("react");
+      expect(evidence.boundary).toBe("client");
       expect(evidence.note).toBe("JSX syntax present");
     }
 
     expect(requireRecord(usage, workspace, "clsx").status).toBe("USED");
     expect(requireRecord(usage, workspace, "react-dom").status).toBe("USED");
     expect(requireRecord(usage, workspace, "lodash-es").status).toBe("UNUSED");
-    expect(requireRecord(usage, workspace, "typescript").status).toBe("UNUSED");
+
+    const typescript = requireRecord(usage, workspace, "typescript");
+    expect(typescript.status).toBe("CONFIG_OR_PLUGIN");
+    expect(typescript.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: "package.json", importKind: "script-bin" }),
+        expect.objectContaining({ file: "tsconfig.json", importKind: "config-plugin" }),
+      ]),
+    );
+
+    const vite = requireRecord(usage, workspace, "vite");
+    expect(vite.status).toBe("CONFIG_OR_PLUGIN");
+    expect(vite.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: "package.json", importKind: "script-bin" }),
+        expect.objectContaining({ file: "vite.config.ts", importKind: "config-plugin" }),
+      ]),
+    );
+
+    const pluginReact = requireRecord(usage, workspace, "@vitejs/plugin-react");
+    expect(pluginReact.status).toBe("CONFIG_OR_PLUGIN");
+    expect(pluginReact.evidence).toEqual([
+      {
+        file: "vite.config.ts",
+        line: 1,
+        column: 19,
+        specifier: "@vitejs/plugin-react",
+        importKind: "config-plugin",
+        boundary: "unknown",
+        proof: "ADAPTER",
+        adapter: "react",
+        note: "Framework config file",
+      },
+    ]);
+
     // tsconfig aliases and local relative imports never become phantom packages.
     expect(usage.map((record) => record.packageName)).not.toContain("@");
     expect(diagnostics).toEqual([]);
@@ -181,7 +238,22 @@ describe("analyzeUsage on fixtures", () => {
     const rootDir = fixtureDir("nextjs-app");
     const { graph } = buildDependencyGraph(rootDir);
     const workspace = soleWorkspaceName(graph);
-    const { usage, diagnostics } = await analyzeUsage(rootDir, graph, { adapter: "next" });
+    const { usage, diagnostics, adapters } = await analyzeUsage(rootDir, graph);
+
+    expect(adapters).toEqual([
+      {
+        workspace,
+        path: ".",
+        adapters: ["node", "next"],
+        entryPoints: [
+          "app/api/health/route.ts",
+          "app/layout.tsx",
+          "app/page.tsx",
+          "middleware.ts",
+          "pages/legacy.tsx",
+        ],
+      },
+    ]);
 
     const next = requireRecord(usage, workspace, "next");
     expect(next.status).toBe("USED");
@@ -195,9 +267,67 @@ describe("analyzeUsage on fixtures", () => {
       expect(evidence.adapter).toBe("next");
     }
 
-    expect(requireRecord(usage, workspace, "react").status).toBe("USED");
-    expect(requireRecord(usage, workspace, "zod").status).toBe("USED");
-    expect(requireRecord(usage, workspace, "react-dom").status).toBe("UNUSED");
+    const evidenceAt = (specifier: string, file: string) =>
+      next.evidence.find((evidence) => evidence.specifier === specifier && evidence.file === file);
+    expect(evidenceAt("next/dynamic", "app/client-counter.tsx")?.boundary).toBe("client");
+    expect(evidenceAt("next/link", "app/page.tsx")?.boundary).toBe("server");
+    expect(evidenceAt("next/server", "app/api/health/route.ts")?.boundary).toBe("server");
+    expect(evidenceAt("next/server", "middleware.ts")?.boundary).toBe("server");
+    expect(evidenceAt("next", "pages/legacy.tsx")?.boundary).toBe("server");
+
+    const react = requireRecord(usage, workspace, "react");
+    expect(react.status).toBe("USED");
+    expect(react.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "app/client-counter.tsx",
+          importKind: "esm-static",
+          boundary: "client",
+        }),
+        expect.objectContaining({
+          file: "app/layout.tsx",
+          importKind: "type-only",
+          boundary: "server",
+        }),
+        expect.objectContaining({
+          file: "app/heavy-chart.tsx",
+          importKind: "jsx-runtime",
+          boundary: "shared",
+        }),
+      ]),
+    );
+
+    const zod = requireRecord(usage, workspace, "zod");
+    expect(zod.status).toBe("USED");
+    expect(zod.evidence[0]).toMatchObject({
+      file: "app/actions.ts",
+      importKind: "esm-static",
+      boundary: "server",
+    });
+
+    const reactDom = requireRecord(usage, workspace, "react-dom");
+    expect(reactDom.status).toBe("CONFIG_OR_PLUGIN");
+    expect(reactDom.evidence).toEqual([
+      expect.objectContaining({
+        file: "package.json",
+        importKind: "config-plugin",
+        proof: "ADAPTER",
+        adapter: "next",
+        note: "Required by Next.js runtime",
+      }),
+    ]);
+
+    const mdx = requireRecord(usage, workspace, "@next/mdx");
+    expect(mdx.status).toBe("CONFIG_OR_PLUGIN");
+    expect(mdx.evidence[0]).toMatchObject({
+      file: "next.config.ts",
+      importKind: "config-plugin",
+      boundary: "unknown",
+      proof: "ADAPTER",
+      adapter: "next",
+    });
+
+    expect(requireRecord(usage, workspace, "typescript").status).toBe("CONFIG_OR_PLUGIN");
     expect(diagnostics).toEqual([]);
   });
 
@@ -205,7 +335,16 @@ describe("analyzeUsage on fixtures", () => {
     const rootDir = fixtureDir("expo-rn");
     const { graph } = buildDependencyGraph(rootDir);
     const workspace = soleWorkspaceName(graph);
-    const { usage, diagnostics } = await analyzeUsage(rootDir, graph, { adapter: "expo" });
+    const { usage, diagnostics, adapters } = await analyzeUsage(rootDir, graph);
+
+    expect(adapters).toEqual([
+      {
+        workspace,
+        path: ".",
+        adapters: ["node", "expo"],
+        entryPoints: ["App.tsx", "index.js"],
+      },
+    ]);
 
     expect(diagnostics).toEqual([
       {
@@ -224,18 +363,97 @@ describe("analyzeUsage on fixtures", () => {
     for (const evidence of expo.evidence) {
       expect(evidence.adapter).toBe("expo");
     }
+    expect(expo.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "index.js",
+          importKind: "esm-static",
+          boundary: "client",
+        }),
+        expect.objectContaining({
+          file: "metro.config.js",
+          importKind: "config-plugin",
+          boundary: "unknown",
+          proof: "ADAPTER",
+        }),
+      ]),
+    );
 
     expect(requireRecord(usage, workspace, "expo-status-bar").status).toBe("USED");
     expect(requireRecord(usage, workspace, "react-native").status).toBe("USED");
     const react = requireRecord(usage, workspace, "react");
     expect(react.status).toBe("USED");
     expect(react.evidence.some((evidence) => evidence.importKind === "jsx-runtime")).toBe(true);
+
+    const splash = requireRecord(usage, workspace, "expo-splash-screen");
+    expect(splash.status).toBe("CONFIG_OR_PLUGIN");
+    expect(splash.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "app.json",
+          specifier: "expo-splash-screen",
+          importKind: "config-plugin",
+          proof: "ADAPTER",
+          adapter: "expo",
+        }),
+        expect.objectContaining({
+          file: "package.json",
+          importKind: "autolink-native",
+          proof: "INDETERMINATE",
+          adapter: "expo",
+          note: "Native autolinking cannot be verified offline",
+        }),
+      ]),
+    );
+
+    const reanimated = requireRecord(usage, workspace, "react-native-reanimated");
+    expect(reanimated.status).toBe("CONFIG_OR_PLUGIN");
+    expect(reanimated.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "babel.config.js",
+          specifier: "react-native-reanimated/plugin",
+          importKind: "config-plugin",
+          proof: "ADAPTER",
+        }),
+        expect.objectContaining({
+          file: "package.json",
+          importKind: "autolink-native",
+          proof: "INDETERMINATE",
+        }),
+      ]),
+    );
+
+    expect(requireRecord(usage, workspace, "babel-preset-expo").status).toBe("CONFIG_OR_PLUGIN");
+    expect(requireRecord(usage, workspace, "@babel/core").status).toBe("CONFIG_OR_PLUGIN");
+    expect(requireRecord(usage, workspace, "typescript").status).toBe("CONFIG_OR_PLUGIN");
   });
 
   it("pnpm-monorepo: keeps internal workspaces separate from external and duplicate packages", async () => {
     const rootDir = fixtureDir("pnpm-monorepo");
     const { graph } = buildDependencyGraph(rootDir);
-    const { usage, diagnostics } = await analyzeUsage(rootDir, graph);
+    const { usage, diagnostics, adapters } = await analyzeUsage(rootDir, graph);
+
+    expect(adapters).toEqual([
+      {
+        workspace: "@fixture/shared",
+        path: "packages/shared",
+        adapters: ["node"],
+        entryPoints: ["packages/shared/src/index.ts"],
+      },
+      {
+        workspace: "@fixture/web",
+        path: "apps/web",
+        adapters: ["node"],
+        entryPoints: ["apps/web/src/main.ts"],
+      },
+      {
+        workspace: "pnpm-monorepo-fixture",
+        path: ".",
+        adapters: ["node"],
+        entryPoints: [],
+      },
+    ]);
 
     const internal = requireRecord(usage, "@fixture/web", "@fixture/shared");
     expect(internal.status).toBe("INTERNAL_WORKSPACE");
