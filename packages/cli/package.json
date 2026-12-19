@@ -1,7 +1,7 @@
 {
   "name": "@zetilace/sieve",
   "version": "0.1.0",
-  "description": "Zetilace Sieve CLI — deterministic, local-first dependency intelligence (zsieve / sieve).",
+  "description": "Zetilace Sieve CLI \u2014 deterministic, local-first dependency intelligence (zsieve / sieve).",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
@@ -31,6 +31,12 @@
   "dependencies": {
     "@zetilace/sieve-analyzer": "workspace:*",
     "@zetilace/sieve-graph": "workspace:*",
-    "@zetilace/sieve-reporter": "workspace:*"
+    "@zetilace/sieve-reporter": "workspace:*",
+    "citty": "0.2.2",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "tsup": "9.0.0",
+    "vitest": "5.1.2"
   }
 }

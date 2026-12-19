@@ -2,9 +2,166 @@
 /**
  * `@zetilace/sieve` CLI entrypoint (`zsieve`, alias `sieve`).
  *
- * Command wiring (`scan`, `trace`, `unused`, `report`) and exit codes land in
- * Phase 6. This Phase 0 skeleton only pins the binary surface.
+ * Commands: `scan`, `trace`, `unused`, `report`.
+ * Exit codes: `0` clean/passed, `1` policy threshold triggered,
+ * `2` input/configuration error, `3` unexpected internal error.
  */
-export { SCHEMA_VERSION } from "@zetilace/sieve-graph";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { GraphInputError, SCHEMA_VERSION } from "@zetilace/sieve-graph";
+import { type ArgsDef, type CommandDef, defineCommand, renderUsage, runCommand } from "citty";
+
+import {
+  reportArgs,
+  reportCommand,
+  scanArgs,
+  scanCommand,
+  traceArgs,
+  traceCommand,
+  unusedArgs,
+  unusedCommand,
+} from "./commands.js";
+import { CliInputError, errorMessage } from "./errors.js";
+import { parseStrictArgs } from "./parse.js";
+import { CLI_VERSION } from "./version.js";
+
+export { SCHEMA_VERSION };
 
 export const CLI_BINARIES = ["zsieve", "sieve"] as const;
+
+export const rootCommand = defineCommand({
+  meta: {
+    name: "zsieve",
+    version: CLI_VERSION,
+    description: "Zetilace Sieve — deterministic, local-first dependency intelligence",
+  },
+  subCommands: {
+    scan: scanCommand,
+    trace: traceCommand,
+    unused: unusedCommand,
+    report: reportCommand,
+  },
+});
+
+function hasHelpFlag(rawArgs: readonly string[]): boolean {
+  for (const token of rawArgs) {
+    if (token === "--") {
+      return false;
+    }
+    if (token === "--help" || token === "-h") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isCittyError(error: unknown): error is Error {
+  return (
+    error instanceof Error &&
+    (error.name === "CLIError" ||
+      ("code" in error &&
+        typeof (error as { code?: unknown }).code === "string" &&
+        (error as { code: string }).code.startsWith("E")))
+  );
+}
+
+async function printUsage<T extends ArgsDef>(
+  command: CommandDef<T>,
+  parent?: CommandDef<ArgsDef>,
+): Promise<void> {
+  const usage = await renderUsage(command, parent as CommandDef<T> | undefined);
+  process.stdout.write(`${usage}\n`);
+}
+
+async function dispatch(rawArgs: readonly string[]): Promise<number> {
+  const [first, ...rest] = rawArgs;
+  if (first === undefined || first === "--help" || first === "-h" || first === "help") {
+    await printUsage(rootCommand);
+    return 0;
+  }
+  if (first === "--version" || first === "-v") {
+    process.stdout.write(`${CLI_VERSION}\n`);
+    return 0;
+  }
+
+  switch (first) {
+    case "scan": {
+      if (hasHelpFlag(rest)) {
+        await printUsage(scanCommand, rootCommand);
+        return 0;
+      }
+      parseStrictArgs(scanArgs, rest, "scan", { maxPositionals: 1 });
+      const { result } = await runCommand(scanCommand, { rawArgs: rest });
+      return typeof result === "number" ? result : 0;
+    }
+    case "trace": {
+      if (hasHelpFlag(rest)) {
+        await printUsage(traceCommand, rootCommand);
+        return 0;
+      }
+      parseStrictArgs(traceArgs, rest, "trace", { minPositionals: 1, maxPositionals: 1 });
+      const { result } = await runCommand(traceCommand, { rawArgs: rest });
+      return typeof result === "number" ? result : 0;
+    }
+    case "unused": {
+      if (hasHelpFlag(rest)) {
+        await printUsage(unusedCommand, rootCommand);
+        return 0;
+      }
+      parseStrictArgs(unusedArgs, rest, "unused", { maxPositionals: 1 });
+      const { result } = await runCommand(unusedCommand, { rawArgs: rest });
+      return typeof result === "number" ? result : 0;
+    }
+    case "report": {
+      if (hasHelpFlag(rest)) {
+        await printUsage(reportCommand, rootCommand);
+        return 0;
+      }
+      parseStrictArgs(reportArgs, rest, "report", { maxPositionals: 1 });
+      const { result } = await runCommand(reportCommand, { rawArgs: rest });
+      return typeof result === "number" ? result : 0;
+    }
+    default:
+      throw new CliInputError(`Unknown command: ${first}. Run \`zsieve --help\` for usage.`);
+  }
+}
+
+/** Runs the CLI with explicit arguments and returns the process exit code. */
+export async function main(rawArgs: readonly string[] = process.argv.slice(2)): Promise<number> {
+  try {
+    return await dispatch(rawArgs);
+  } catch (error) {
+    if (error instanceof CliInputError || error instanceof GraphInputError || isCittyError(error)) {
+      process.stderr.write(`Error: ${errorMessage(error)}\n`);
+      return 2;
+    }
+    process.stderr.write(`Unexpected error: ${errorMessage(error)}\n`);
+    return 3;
+  }
+}
+
+function isDirectExecution(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) {
+    return false;
+  }
+  try {
+    return fs.realpathSync(path.resolve(entry)) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(entry) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (isDirectExecution()) {
+  main().then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error: unknown) => {
+      process.stderr.write(`Unexpected error: ${errorMessage(error)}\n`);
+      process.exitCode = 3;
+    },
+  );
+}

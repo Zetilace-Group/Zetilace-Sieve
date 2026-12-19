@@ -371,6 +371,62 @@ describe("pnpm parser variants", () => {
       },
     );
   });
+
+  it("merges multi-document pnpm lockfiles with auxiliary package-manager locks", async () => {
+    await withTempRepo(
+      {
+        "package.json": JSON.stringify({
+          name: "pnpm-multi-doc",
+          version: "0.1.0",
+          dependencies: { foo: "^1.0.0" },
+        }),
+        "pnpm-lock.yaml": [
+          "---",
+          "lockfileVersion: '9.0'",
+          "importers:",
+          "  .:",
+          "    configDependencies:",
+          "      pnpm:",
+          "        specifier: 12.30.1",
+          "        version: 12.30.1",
+          "packages:",
+          "  '@pnpm/exe.linux-x64@12.30.1': {}",
+          "snapshots:",
+          "  '@pnpm/exe.linux-x64@12.30.1': {}",
+          "---",
+          "lockfileVersion: '9.0'",
+          "importers:",
+          "  .:",
+          "    dependencies:",
+          "      foo:",
+          "        specifier: ^1.0.0",
+          "        version: 1.0.0",
+          "packages:",
+          "  foo@1.0.0: {}",
+          "snapshots:",
+          "  foo@1.0.0: {}",
+          "",
+        ].join("\n"),
+      },
+      (dir) => {
+        const result = buildDependencyGraph(dir);
+        expect(result.graph.lockfile).toBe("pnpm");
+        expect(result.diagnostics).toEqual([]);
+        expect(result.graph.nodes.map((node) => node.id)).toEqual([
+          "foo@1.0.0",
+          "pnpm-multi-doc@workspace:.",
+        ]);
+        expect(result.graph.edges).toEqual([
+          {
+            from: "workspace:pnpm-multi-doc",
+            to: "foo@1.0.0",
+            kind: "dependencies",
+            range: "^1.0.0",
+          },
+        ]);
+      },
+    );
+  });
 });
 
 describe("Yarn v1 parser", () => {

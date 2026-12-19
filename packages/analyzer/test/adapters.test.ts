@@ -276,6 +276,36 @@ describe("node adapter non-import usages", () => {
       expect(scriptUsage?.line).toBeGreaterThan(1);
     });
   });
+
+  it("follows local tsconfig extends chains for inherited compiler types", async () => {
+    await withTempRepo(async ({ dir, write }) => {
+      await write(
+        "package.json",
+        JSON.stringify({
+          name: "tsconfig-chain-probe",
+          devDependencies: {
+            "@types/node": "^26.6.12",
+            typescript: "^6.0.3",
+          },
+        }),
+      );
+      await write(
+        "tsconfig.base.json",
+        JSON.stringify({ compilerOptions: { types: ["node"] } }, null, 2),
+      );
+      await write("tsconfig.json", JSON.stringify({ extends: "./tsconfig.base.json" }, null, 2));
+
+      const { graph } = buildDependencyGraph(dir);
+      const plan = await collectWorkspaceAdapterPlan(dir, firstWorkspace(graph), {
+        adapter: "node",
+      });
+      const summaries = plan.nonImportUsages.map(
+        (usage) => `${usage.file}:${usage.specifier}:${usage.importKind}:${usage.proof}`,
+      );
+      expect(summaries).toContain("tsconfig.base.json:@types/node:type-only:ADAPTER");
+      expect(summaries).toContain("tsconfig.json:typescript:config-plugin:ADAPTER");
+    });
+  });
 });
 
 describe("next adapter config and boundaries", () => {

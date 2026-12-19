@@ -1,7 +1,7 @@
 {
   "name": "@zetilace/sieve-analyzer",
   "version": "0.1.0",
-  "description": "AST usage analyzer for Zetilace Sieve — oxc parsing, module resolution, and framework adapters.",
+  "description": "AST usage analyzer for Zetilace Sieve \u2014 oxc parsing, module resolution, and framework adapters.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
@@ -30,5 +30,9 @@
     "@zetilace/sieve-graph": "workspace:*",
     "oxc-parser": "0.163.0",
     "oxc-resolver": "11.25.0"
+  },
+  "devDependencies": {
+    "tsup": "9.0.0",
+    "vitest": "5.1.2"
   }
 }

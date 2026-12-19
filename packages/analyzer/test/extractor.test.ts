@@ -398,4 +398,38 @@ describe("extractFileImports", () => {
     expect(result.references[0]?.proof).toBe("ADAPTER");
     expect(result.diagnostics).toEqual([]);
   });
+
+  it("recognizes require aliases created with createRequire", async () => {
+    const lines = [
+      "const load = createRequire(import.meta.url);",
+      'const pkg = load("aliased-pkg");',
+      "const dynamic = load(target);",
+    ];
+    const second = lines[1] ?? "";
+    const third = lines[2] ?? "";
+    const result = await extractFileImports("src/loader.ts", lines.join("\n"), {
+      filename: "src/loader.ts",
+    });
+
+    expect(result.parseMode).toBe("oxc");
+    expect(result.references).toEqual([
+      {
+        specifier: "aliased-pkg",
+        importKind: "cjs-require",
+        line: 2,
+        column: sourceLineColumn(second, "load"),
+        proof: "PROVEN",
+      },
+    ]);
+    expect(result.diagnostics).toEqual([
+      {
+        code: "DYNAMIC_REQUIRE",
+        severity: "warning",
+        message: "Dynamic require() with a non-literal argument cannot be resolved statically.",
+        file: "src/loader.ts",
+        line: 3,
+        column: sourceLineColumn(third, "load"),
+      },
+    ]);
+  });
 });

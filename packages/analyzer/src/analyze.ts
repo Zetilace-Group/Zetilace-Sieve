@@ -116,12 +116,15 @@ export async function analyzeUsage(
   if (options.followGitignore !== undefined) {
     scanOptions.followGitignore = options.followGitignore;
   }
+  const workspacePaths = graph.workspaces.map((workspace) => workspace.path);
+  scanOptions.workspacePaths = workspacePaths;
   const scan = await collectSourceFiles(rootAbs, scanOptions);
 
   const plans = new Map<string, WorkspaceAdapterPlan>();
   for (const workspace of sortedWorkspaces(graph)) {
     const plan = await collectWorkspaceAdapterPlan(rootAbs, workspace, {
       adapter: options.adapter ?? "auto",
+      workspacePaths,
     });
     plans.set(workspace.name, plan);
   }
