@@ -676,6 +676,12 @@ describe("renderTerminal", () => {
     expect(output).toContain("Attention");
     expect(output).toContain("src/index.ts:7:12");
     expect(output).toContain("Reachability");
+    expect(output).toContain("GHSA-test-0001");
+    expect(output).toContain("GHSA-test-0002");
+    expect(output).toContain("client boundary");
+    expect(output).toContain("src/index.ts:7");
+    expect(output).toContain("node_modules/ms/index.js:12");
+    expect(output).toContain("No call site reaches lodash-es.");
     expect(output).toContain("Change Impact");
     expect(renderTerminal(report, { noColor: true })).toBe(output);
 

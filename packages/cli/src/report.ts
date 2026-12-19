@@ -12,11 +12,14 @@ import {
   compareText,
   type DependencyGraph,
   type DiagnosticRecord,
+  type ReachabilityProof,
   SCHEMA_VERSION,
   type SieveReport,
   type SieveSummary,
   sortDiagnostics,
 } from "@zetilace/sieve-graph";
+import { resolveIntelCacheDbPath } from "@zetilace/sieve-intel";
+import { analyzeReachability } from "@zetilace/sieve-reachability";
 
 import { assertReportEnvelope } from "./schemas.js";
 import { CLI_VERSION } from "./version.js";
@@ -24,6 +27,11 @@ import { CLI_VERSION } from "./version.js";
 export interface BuildSieveReportOptions {
   adapter?: AdapterSelection;
   offline?: boolean;
+  /**
+   * Local intel cache directory. When present, the report is enriched with
+   * vulnerability reachability proofs from that offline cache.
+   */
+  cacheDir?: string;
   /** Included only for explicit non-deterministic captures. */
   generatedAt?: string;
 }
@@ -117,6 +125,22 @@ function summarize(graph: DependencyGraph, usage: SieveReport["usage"]): SieveSu
   };
 }
 
+function reachabilityCounts(proofs: readonly ReachabilityProof[]): {
+  reachableCount: number;
+  unreachableCount: number;
+} {
+  let reachableCount = 0;
+  let unreachableCount = 0;
+  for (const proof of proofs) {
+    if (proof.status === "REACHABLE") {
+      reachableCount += 1;
+    } else if (proof.status === "UNREACHABLE") {
+      unreachableCount += 1;
+    }
+  }
+  return { reachableCount, unreachableCount };
+}
+
 /** Builds the canonical v0.1 report from the graph engine and analyzer. */
 export async function buildSieveReport(
   rootDir: string,
@@ -145,6 +169,23 @@ export async function buildSieveReport(
   };
 
   const summary = summarize(enrichedGraph, analysis.usage);
+  let reachability: ReachabilityProof[] | undefined;
+  if (options.cacheDir !== undefined) {
+    const cacheDbPath = resolveIntelCacheDbPath(options.cacheDir);
+    const reachabilityOptions: Parameters<typeof analyzeReachability>[2] = { cacheDbPath };
+    if (options.adapter !== undefined) {
+      reachabilityOptions.adapter = options.adapter;
+    }
+    const analysisResult = await analyzeReachability(
+      resolvedRoot,
+      enrichedGraph,
+      reachabilityOptions,
+    );
+    reachability = analysisResult.proofs;
+    const counts = reachabilityCounts(reachability);
+    summary.reachableCount = counts.reachableCount;
+    summary.unreachableCount = counts.unreachableCount;
+  }
   const report: SieveReport = {
     schemaVersion: SCHEMA_VERSION,
     tool: toolInfo(),
@@ -159,6 +200,7 @@ export async function buildSieveReport(
     graph: enrichedGraph,
     usage: analysis.usage,
     diagnostics: dedupeDiagnostics([...graphResult.diagnostics, ...analysis.diagnostics]),
+    ...(reachability !== undefined ? { reachability } : {}),
   };
 
   assertReportEnvelope(report);
