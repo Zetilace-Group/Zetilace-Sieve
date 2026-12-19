@@ -194,6 +194,31 @@ export function renderTerminal(report: SieveReport, options: TerminalRenderOptio
     lines.push(
       `  ${colors.red(String(reachable))} reachable  ·  ${unreachable} unreachable  ·  ${indeterminate} indeterminate`,
     );
+    for (const proof of normalized.reachability) {
+      const paint =
+        proof.status === "REACHABLE"
+          ? colors.red
+          : proof.status === "UNREACHABLE"
+            ? colors.dim
+            : colors.yellow;
+      const boundary = proof.boundary !== undefined ? ` · ${proof.boundary} boundary` : "";
+      const entry = proof.entryPoint !== undefined ? ` · ${proof.entryPoint}` : "";
+      lines.push(
+        `  ${paint(proof.status.padEnd(13))} ${terminalSafe(proof.advisoryId)} ` +
+          `${terminalSafe(`${proof.packageName}@${proof.affectedVersion}`)}${terminalSafe(boundary)}${terminalSafe(entry)}`,
+      );
+      if (proof.vulnerableSymbols.length > 0) {
+        lines.push(colors.dim(`    symbols: ${terminalSafe(proof.vulnerableSymbols.join(", "))}`));
+      }
+      lines.push(colors.dim(`    ${terminalSafe(proof.reason)}`));
+      for (const step of proof.callChain) {
+        lines.push(
+          colors.dim(
+            `    ${terminalSafe(`${step.file}:${step.line}`)} · ${terminalSafe(step.symbol)}`,
+          ),
+        );
+      }
+    }
   }
 
   if (normalized.impact !== undefined) {

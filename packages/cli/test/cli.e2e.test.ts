@@ -13,6 +13,7 @@ const DIST_ARTIFACTS = [
   path.join(REPO_ROOT, "packages/graph/dist/index.js"),
   path.join(REPO_ROOT, "packages/analyzer/dist/index.js"),
   path.join(REPO_ROOT, "packages/intel/dist/index.js"),
+  path.join(REPO_ROOT, "packages/reachability/dist/index.js"),
   path.join(REPO_ROOT, "packages/reporter/dist/index.js"),
 ];
 
@@ -157,6 +158,32 @@ interface ReportJson {
     evidence: Array<{ file: string; line: number; column: number }>;
   }>;
   diagnostics: Array<{ code: string }>;
+  reachability?: Array<{
+    advisoryId: string;
+    packageName: string;
+    affectedVersion: string;
+    vulnerableSymbols: string[];
+    status: string;
+    entryPoint?: string;
+    boundary?: string;
+    callChain: Array<{ file: string; line: number; symbol: string }>;
+    reason: string;
+  }>;
+}
+
+function syncReachabilityCache(cacheDir: string): void {
+  const result = runCli([
+    "intel",
+    "sync",
+    "--from",
+    path.join(REPO_ROOT, "fixtures/reachability-app/osv-snapshot"),
+    "--cache-dir",
+    cacheDir,
+    "--format",
+    "json",
+  ]);
+  expect(result.status).toBe(0);
+  expect(result.stderr).toBe("");
 }
 
 const tempRoot = fs.mkdtempSync(path.join(REPO_ROOT, ".tmp-cli-e2e-"));
@@ -180,7 +207,7 @@ describe("zsieve CLI (E2E)", () => {
     expect(help.status).toBe(0);
     expect(help.stderr).toBe("");
     expect(help.stdout).toMatch(/USAGE/i);
-    for (const command of ["scan", "trace", "unused", "report", "intel"]) {
+    for (const command of ["scan", "trace", "unused", "report", "reach", "intel"]) {
       expect(help.stdout).toContain(command);
     }
 
@@ -200,6 +227,14 @@ describe("zsieve CLI (E2E)", () => {
     const reportHelp = runCli(["report", "--help"]);
     expect(reportHelp.status).toBe(0);
     expect(reportHelp.stdout).toContain("--theme");
+    expect(reportHelp.stdout).toContain("--cache-dir");
+
+    const reachHelp = runCli(["reach", "--help"]);
+    expect(reachHelp.status).toBe(0);
+    expect(reachHelp.stdout).toMatch(/USAGE/i);
+    expect(reachHelp.stdout).toContain("--advisory");
+    expect(reachHelp.stdout).toContain("--cache-dir");
+    expect(reachHelp.stdout).toContain("--no-color");
 
     const intelHelp = runCli(["intel", "--help"]);
     expect(intelHelp.status).toBe(0);
@@ -234,6 +269,16 @@ describe("zsieve CLI (E2E)", () => {
         pattern: /Unknown workspace/i,
       },
       { args: ["scan", ".tmp-cli-e2e-missing-dir"], pattern: /No package\.json/i },
+      { args: ["reach", "fixtures/reachability-app", "--bogus"], pattern: /Unknown option/i },
+      { args: ["reach", "fixtures/reachability-app", "--format", "xml"], pattern: /Invalid/i },
+      {
+        args: ["reach", "fixtures/reachability-app", "--advisory"],
+        pattern: /Missing value/i,
+      },
+      {
+        args: ["reach", "fixtures/reachability-app", "extra-dir"],
+        pattern: /Too many positional/i,
+      },
       { args: ["intel", "frobnicate"], pattern: /Unknown intel subcommand/i },
       { args: ["intel", "sync"], pattern: /Missing required option --from/i },
       { args: ["intel", "sync", "--from"], pattern: /Missing value/i },
@@ -448,6 +493,30 @@ describe("zsieve CLI (E2E)", () => {
 
     const nonePass = runCli(["scan", "fixtures/node-basic", "--fail-on", "none"]);
     expect(nonePass.status).toBe(0);
+
+    const reachCache = path.join(tempRoot, "reach-policy-cache");
+    syncReachabilityCache(reachCache);
+    const reachableHit = runCli([
+      "scan",
+      "fixtures/reachability-app",
+      "--cache-dir",
+      reachCache,
+      "--fail-on",
+      "reachable",
+    ]);
+    expect(reachableHit.status).toBe(1);
+    expect(reachableHit.stdout).toContain("REACHABLE");
+    const advisoryPass = runCli([
+      "scan",
+      "fixtures/reachability-app",
+      "--cache-dir",
+      reachCache,
+      "--format",
+      "json",
+      "--fail-on",
+      "none",
+    ]);
+    expect(advisoryPass.status).toBe(0);
   });
 
   it("honors --adapter overrides and --offline metadata", () => {
@@ -789,6 +858,183 @@ describe("zsieve CLI (E2E)", () => {
       parseJson<{ status: { initialized: boolean; advisoryCount: number } }>(defaultStatus.stdout)
         .status,
     ).toMatchObject({ initialized: true, advisoryCount: 5 });
+  });
+
+  it("produces boundary-aware reachability proofs across CLI formats and policies", () => {
+    const cacheDir = path.join(tempRoot, "reach-e2e-cache");
+    syncReachabilityCache(cacheDir);
+    const dir = "fixtures/reachability-app";
+
+    const text = runCli(["reach", dir, "--cache-dir", cacheDir, "--no-color"]);
+    expect(text.status).toBe(0);
+    expect(text.stderr).toBe("");
+    expect(text.stdout).not.toContain("\u001b[");
+    expect(text.stdout).toContain("Reachability");
+    expect(text.stdout).toContain("3 reachable");
+    expect(text.stdout).toContain("OSV-REACH-0001");
+    expect(text.stdout).toContain("OSV-REACH-0005");
+    expect(text.stdout).toContain("app/page.tsx:5");
+    expect(text.stdout).toContain("stubs/deep-vuln/index.ts:1");
+    expect(text.stdout).toContain("handlers[action]");
+
+    const jsonResult = runCli(["reach", dir, "--cache-dir", cacheDir, "--format", "json"]);
+    expect(jsonResult.status).toBe(0);
+    expect(jsonResult.stderr).toBe("");
+    const report = parseJson<ReportJson>(jsonResult.stdout);
+    expect(report.schemaVersion).toBe("1.0.0");
+    expect(report.generatedAt).toBeUndefined();
+    expect(report.repository).toMatchObject({
+      rootName: "reachability-app-fixture",
+      lockfile: "npm",
+      offline: false,
+    });
+    expect(report.repository.adapters).toEqual(["next", "node"]);
+    expect(report.summary["reachableCount"]).toBe(3);
+    expect(report.summary["unreachableCount"]).toBe(1);
+    expect(report.reachability?.map((proof) => proof.advisoryId)).toEqual([
+      "OSV-REACH-0001",
+      "OSV-REACH-0002",
+      "OSV-REACH-0003",
+      "OSV-REACH-0004",
+      "OSV-REACH-0005",
+    ]);
+    const proofsById = new Map(
+      (report.reachability ?? []).map((proof) => [proof.advisoryId, proof]),
+    );
+    expect(proofsById.get("OSV-REACH-0001")).toMatchObject({
+      status: "REACHABLE",
+      entryPoint: "app/page.tsx",
+      boundary: "server",
+      vulnerableSymbols: ["renderTemplate"],
+      callChain: [
+        { file: "app/page.tsx", line: 5, symbol: "renderTemplate" },
+        { file: "stubs/vuln-direct/index.ts", line: 1, symbol: "renderTemplate" },
+      ],
+    });
+    expect(proofsById.get("OSV-REACH-0002")).toMatchObject({
+      status: "REACHABLE",
+      entryPoint: "app/page.tsx",
+      boundary: "client",
+      callChain: [
+        { file: "app/page.tsx", line: 9, symbol: "ClientPanel" },
+        { file: "app/client-panel.tsx", line: 6, symbol: "formatReport" },
+        { file: "stubs/safe-wrapper/index.ts", line: 4, symbol: "riskyFormat" },
+        { file: "stubs/deep-vuln/index.ts", line: 1, symbol: "riskyFormat" },
+      ],
+    });
+    expect(proofsById.get("OSV-REACH-0003")).toMatchObject({
+      status: "UNREACHABLE",
+      callChain: [],
+    });
+    expect(proofsById.get("OSV-REACH-0004")).toMatchObject({
+      status: "REACHABLE",
+      entryPoint: "app/api/admin/route.ts",
+      boundary: "server",
+    });
+    expect(proofsById.get("OSV-REACH-0005")).toMatchObject({
+      status: "INDETERMINATE",
+      entryPoint: "app/api/trigger/route.ts",
+      boundary: "server",
+      callChain: [{ file: "app/api/trigger/route.ts", line: 6, symbol: "handlers[action]" }],
+    });
+    expect(proofsById.get("OSV-REACH-0005")?.reason).toContain("Dynamic dispatch");
+    expect(jsonResult.stdout).not.toContain(REPO_ROOT);
+    expect(jsonResult.stdout).not.toContain(tempRoot);
+    const repeatedJson = runCli(["reach", dir, "--cache-dir", cacheDir, "--format", "json"]);
+    expect(repeatedJson.stdout).toBe(jsonResult.stdout);
+
+    const filtered = runCli([
+      "reach",
+      dir,
+      "--cache-dir",
+      cacheDir,
+      "--format",
+      "json",
+      "--advisory",
+      "OSV-REACH-0004",
+    ]);
+    expect(filtered.status).toBe(0);
+    const filteredReport = parseJson<ReportJson>(filtered.stdout);
+    expect(filteredReport.reachability).toHaveLength(1);
+    expect(filteredReport.reachability?.[0]?.advisoryId).toBe("OSV-REACH-0004");
+    expect(filteredReport.summary["reachableCount"]).toBe(1);
+    expect(filteredReport.summary["unreachableCount"]).toBe(0);
+
+    const sarif = runCli(["reach", dir, "--cache-dir", cacheDir, "--format", "sarif"]);
+    expect(sarif.status).toBe(0);
+    const sarifLog = parseJson<{
+      version: string;
+      runs: Array<{
+        results: Array<{ ruleId: string; level: string; properties: Record<string, unknown> }>;
+      }>;
+    }>(sarif.stdout);
+    expect(sarifLog.version).toBe("2.1.0");
+    const reachableResults = (sarifLog.runs[0]?.results ?? []).filter(
+      (result) => result.ruleId === "sieve/reachable-vulnerability",
+    );
+    expect(reachableResults.map((result) => result.properties["advisoryId"]).sort()).toEqual([
+      "OSV-REACH-0001",
+      "OSV-REACH-0002",
+      "OSV-REACH-0004",
+    ]);
+    expect(reachableResults.every((result) => result.level === "error")).toBe(true);
+
+    const html = runCli(["reach", dir, "--cache-dir", cacheDir, "--format", "html"]);
+    expect(html.status).toBe(0);
+    expect(html.stderr).toBe("");
+    expect(html.stdout).toContain('<section class="report-section" id="reachability">');
+    expect(html.stdout).toContain("Reachability Proofs");
+    expect(html.stdout).toContain("OSV-REACH-0001");
+    expect(html.stdout).toContain("OSV-REACH-0005");
+    expect(html.stdout).not.toContain("https://");
+
+    const outFile = path.join(tempRoot, "reach", "proofs.json");
+    const written = runCli([
+      "reach",
+      dir,
+      "--cache-dir",
+      cacheDir,
+      "--format",
+      "json",
+      "--out",
+      outFile,
+    ]);
+    expect(written.status).toBe(0);
+    expect(written.stdout).toBe("");
+    expect(fs.readFileSync(outFile, "utf8")).toBe(jsonResult.stdout);
+
+    const missingCache = runCli([
+      "reach",
+      dir,
+      "--cache-dir",
+      path.join(tempRoot, "reach-missing-cache"),
+    ]);
+    expect(missingCache.status).toBe(2);
+    expect(missingCache.stdout).toBe("");
+    expect(missingCache.stderr).toMatch(/Intel cache not found/i);
+  });
+
+  it("enriches scan and report with cache-dir reachability", () => {
+    const cacheDir = path.join(tempRoot, "reach-enrich-cache");
+    syncReachabilityCache(cacheDir);
+    const dir = "fixtures/reachability-app";
+
+    const enrichedScan = runCli(["scan", dir, "--cache-dir", cacheDir, "--format", "json"]);
+    expect(enrichedScan.status).toBe(0);
+    const enrichedReport = parseJson<ReportJson>(enrichedScan.stdout);
+    expect(enrichedReport.reachability).toHaveLength(5);
+    expect(enrichedReport.summary["reachableCount"]).toBe(3);
+    expect(enrichedReport.summary["unreachableCount"]).toBe(1);
+
+    const baselineScan = runCli(["scan", dir, "--format", "json"]);
+    expect(baselineScan.status).toBe(0);
+    const baselineReport = parseJson<ReportJson>(baselineScan.stdout);
+    expect(baselineReport.reachability).toBeUndefined();
+    expect(baselineReport.summary["reachableCount"]).toBeUndefined();
+
+    const enrichedReportJson = runCli(["report", dir, "--cache-dir", cacheDir, "--format", "json"]);
+    expect(enrichedReportJson.status).toBe(0);
+    expect(parseJson<ReportJson>(enrichedReportJson.stdout).reachability).toHaveLength(5);
   });
 
   it("escapes hostile package names in HTML reports (XSS smoke)", () => {

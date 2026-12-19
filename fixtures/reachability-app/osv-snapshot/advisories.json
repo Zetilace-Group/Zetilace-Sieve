@@ -1,0 +1,132 @@
+[
+  {
+    "schema_version": "1.6.0",
+    "id": "OSV-REACH-0001",
+    "modified": "2026-02-01T00:00:00Z",
+    "published": "2026-02-01T00:00:00Z",
+    "summary": "Sanitized reachable direct template helper advisory",
+    "details": "Fixture advisory for a directly imported and called vulnerable symbol.",
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "npm",
+          "name": "vuln-direct"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [{ "introduced": "1.0.0" }, { "fixed": "1.0.1" }]
+          }
+        ],
+        "versions": [],
+        "ecosystem_specific": {
+          "symbols": ["renderTemplate"]
+        }
+      }
+    ]
+  },
+  {
+    "schema_version": "1.6.0",
+    "id": "OSV-REACH-0002",
+    "modified": "2026-02-02T00:00:00Z",
+    "published": "2026-02-02T00:00:00Z",
+    "summary": "Sanitized transitive formatter advisory",
+    "details": "Fixture advisory reached only through safe-wrapper's dependency on deep-vuln.",
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "npm",
+          "name": "deep-vuln"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [{ "introduced": "2.0.0" }, { "fixed": "2.0.1" }]
+          }
+        ],
+        "versions": [],
+        "ecosystem_specific": {
+          "symbols": ["riskyFormat"]
+        }
+      }
+    ]
+  },
+  {
+    "schema_version": "1.6.0",
+    "id": "OSV-REACH-0003",
+    "modified": "2026-02-03T00:00:00Z",
+    "published": "2026-02-03T00:00:00Z",
+    "summary": "Sanitized declared but unreachable advisory",
+    "details": "Fixture advisory for a dependency that no adapter entry point imports or calls.",
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "npm",
+          "name": "unused-vuln"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [{ "introduced": "3.0.0" }, { "fixed": "3.0.1" }]
+          }
+        ],
+        "versions": [],
+        "ecosystem_specific": {
+          "symbols": ["explode"]
+        }
+      }
+    ]
+  },
+  {
+    "schema_version": "1.6.0",
+    "id": "OSV-REACH-0004",
+    "modified": "2026-02-04T00:00:00Z",
+    "published": "2026-02-04T00:00:00Z",
+    "summary": "Sanitized server-only advisory",
+    "details": "Fixture advisory imported only from a Next.js server API route.",
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "npm",
+          "name": "server-vault"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [{ "introduced": "2.0.0" }, { "fixed": "2.0.1" }]
+          }
+        ],
+        "versions": [],
+        "ecosystem_specific": {
+          "symbols": ["readSecret"]
+        }
+      }
+    ]
+  },
+  {
+    "schema_version": "1.6.0",
+    "id": "OSV-REACH-0005",
+    "modified": "2026-02-05T00:00:00Z",
+    "published": "2026-02-05T00:00:00Z",
+    "summary": "Sanitized dynamic dispatch advisory",
+    "details": "Fixture advisory whose package is reached through a computed handler lookup.",
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "npm",
+          "name": "dyn-vuln"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [{ "introduced": "4.0.0" }, { "fixed": "4.0.1" }]
+          }
+        ],
+        "versions": [],
+        "ecosystem_specific": {
+          "symbols": ["runDynamic"]
+        }
+      }
+    ]
+  }
+]

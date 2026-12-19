@@ -2,7 +2,7 @@
 /**
  * `@zetilace/sieve` CLI entrypoint (`zsieve`, alias `sieve`).
  *
- * Commands: `scan`, `trace`, `unused`, `report`, `intel sync`, `intel status`.
+ * Commands: `scan`, `trace`, `unused`, `report`, `reach`, `intel sync`, `intel status`.
  * Exit codes: `0` clean/passed, `1` policy threshold triggered,
  * `2` input/configuration error, `3` unexpected internal error.
  */
@@ -20,6 +20,8 @@ import {
   intelStatusCommand,
   intelSyncArgs,
   intelSyncCommand,
+  reachArgs,
+  reachCommand,
   reportArgs,
   reportCommand,
   scanArgs,
@@ -48,6 +50,7 @@ export const rootCommand = defineCommand({
     trace: traceCommand,
     unused: unusedCommand,
     report: reportCommand,
+    reach: reachCommand,
     intel: intelCommand,
   },
 });
@@ -128,6 +131,15 @@ async function dispatch(rawArgs: readonly string[]): Promise<number> {
       }
       parseStrictArgs(reportArgs, rest, "report", { maxPositionals: 1 });
       const { result } = await runCommand(reportCommand, { rawArgs: rest });
+      return typeof result === "number" ? result : 0;
+    }
+    case "reach": {
+      if (hasHelpFlag(rest)) {
+        await printUsage(reachCommand, rootCommand);
+        return 0;
+      }
+      parseStrictArgs(reachArgs, rest, "reach", { maxPositionals: 1 });
+      const { result } = await runCommand(reachCommand, { rawArgs: rest });
       return typeof result === "number" ? result : 0;
     }
     case "intel": {

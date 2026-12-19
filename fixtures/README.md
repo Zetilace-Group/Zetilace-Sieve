@@ -20,11 +20,16 @@ This directory contains minimal, self-contained, deterministic repositories used
 | :--- | :--- | :--- |
 | `osv-sample/` | Sanitized OSV JSON array + single-advisory JSON + package metadata JSON | Deterministic offline SQLite sync, npm-only filtering, semver `introduced`/`fixed`/`last_affected` boundaries, explicit version lists, duplicate-version matching (`debug`/`ms`), symbols/imports/severity extraction, and package metadata `license`/`deprecated` snapshots |
 
-## Planned Fixtures (v0.2–v0.3)
+## v0.2 Reachability Fixture (Phase 8)
+
+| Fixture | Format | What It Verifies |
+| :--- | :--- | :--- |
+| `reachability-app/` | npm `package-lock.json` (v3) + local OSV snapshot + Next.js App Router workspace | Boundary-aware TS call-graph proofs: direct barrel re-export reach (`vuln-direct`), transitive reach through a wrapper (`safe-wrapper` → `deep-vuln`) inside a `"use client"` component, declared-but-unreached advisory (`unused-vuln`), server-only advisory reached from an API route (`server-vault`), and dynamic computed handler dispatch (`dyn-vuln`) downgraded to `INDETERMINATE` |
+
+## Planned Fixture (v0.3)
 
 | Fixture | Milestone | Purpose |
 | :--- | :---: | :--- |
-| `reachability-app/` | Phase 8 | Minimal TS/Next.js app containing 1 `REACHABLE` call, 1 `UNREACHABLE` advisory, 1 server-only advisory isolated from client code, and 1 dynamic call downgraded to `INDETERMINATE` |
 | `impact-dts/` | Phase 9 | Paired `.d.ts` package snapshots (`from/` vs `to/`) testing `REMOVED`, `SIGNATURE_CHANGED`, `TYPE_INCOMPATIBLE`, `ADDED`, and a breaking change with 0 impacted call sites |
 
 ## Rules for Adding or Modifying Fixtures
@@ -50,3 +55,10 @@ This directory contains minimal, self-contained, deterministic repositories used
 - **`osv-sample/extra-advisory.json`:** Single OSV advisory object for `es5-ext`, verifying single-object files and fixed-boundary exclusion for fixture version `0.10.64`.
 - **`osv-sample/packages.json`:** Package metadata snapshot records (`license`, `deprecated` string/boolean markers, optional `version`, `modifiedAt`) with one non-npm record that must be skipped.
 - **`osv-sample` expectations:** 3 files scanned → 5 stored advisories (5 npm affected entries), 3 package metadata rows, 1 skipped advisory, 1 skipped package metadata entry. Cached `source` paths are relative to the snapshot root.
+
+## Format Notes (Phase 8)
+
+- **`reachability-app/package.json` + `package-lock.json`:** npm lockfile v3 with direct dependencies (`dyn-vuln@4.0.0`, `next@16.5.3`, `react@19.3.1`, `react-dom@19.3.1`, `safe-wrapper@1.0.0`, `server-vault@2.0.0`, `unused-vuln@3.0.0`, `vuln-direct@1.0.0`) and transitive `deep-vuln@2.0.0` nested under `safe-wrapper`.
+- **Offline module resolution:** fixtures intentionally contain no `node_modules/`. `tsconfig.json` maps each vulnerable package name to a tiny TypeScript stub under `stubs/<package>/index.ts` so the TypeScript compiler can resolve call declarations offline. Because `@zetilace/sieve-analyzer` also honors `tsconfig` paths, usage records for these local-stub-mapped packages are classified as local rather than external; Phase 8 assertions target the `reachability` proofs and CLI reach outputs.
+- **Application graph:** `app/page.tsx` (Server Component entry) calls `renderTemplate` through `app/lib/barrel.ts` (`export * from "vuln-direct"`) and renders `<ClientPanel />` (`"use client"`), which calls `formatReport` from `safe-wrapper`; that wrapper calls `riskyFormat` from the transitive `deep-vuln`. `app/api/admin/route.ts` calls `readSecret` from `server-vault` on the server boundary. `app/api/trigger/route.ts` aliases the `dyn-vuln` namespace into `handlers` and calls `handlers[action]("payload")`, which must downgrade to `INDETERMINATE`. `unused-vuln` is declared but never imported or called.
+- **`reachability-app/osv-snapshot/advisories.json`:** 5 OSV advisories (`OSV-REACH-0001`–`0005`) with SEMVER ranges matching fixture versions and next-patch `fixed` boundaries. Expected proofs: `0001` `REACHABLE` (`server`, `app/page.tsx`, direct barrel call), `0002` `REACHABLE` (`client`, transitive `deep-vuln` call), `0003` `UNREACHABLE` (`unused-vuln`), `0004` `REACHABLE` (`server`, `app/api/admin/route.ts`), `0005` `INDETERMINATE` (`dyn-vuln` dynamic dispatch).

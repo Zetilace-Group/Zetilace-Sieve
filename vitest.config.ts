@@ -11,6 +11,7 @@ export default defineConfig({
       "@zetilace/sieve-graph": fromRoot("./packages/graph/src/index.ts"),
       "@zetilace/sieve-analyzer": fromRoot("./packages/analyzer/src/index.ts"),
       "@zetilace/sieve-intel": fromRoot("./packages/intel/src/index.ts"),
+      "@zetilace/sieve-reachability": fromRoot("./packages/reachability/src/index.ts"),
       "@zetilace/sieve-reporter": fromRoot("./packages/reporter/src/index.ts"),
     },
   },

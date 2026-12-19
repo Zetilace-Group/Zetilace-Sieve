@@ -59,18 +59,22 @@ zsieve unused . --fail-on-unused
 
 # Generate a standalone offline editorial HTML report (print-to-PDF ready)
 zsieve report . --out sieve-report.html --theme light
+
+# Import an offline OSV snapshot and prove vulnerability reachability
+zsieve intel sync --from osv-snapshot/ --cache-dir .sieve
+zsieve reach . --cache-dir .sieve --format json
 ```
 
 ### CLI Commands
 
 | Command | Milestone | Purpose |
 | :--- | :---: | :--- |
-| `zsieve scan [dir]` | v0.1 | Full graph + usage scan (`--format text\|json\|sarif\|html`, `--adapter`, `--offline`, `--fail-on`, `--deterministic`) |
+| `zsieve scan [dir]` | v0.1 | Full graph + usage scan (`--format text\|json\|sarif\|html`, `--adapter`, `--cache-dir`, `--offline`, `--fail-on`, `--deterministic`) |
 | `zsieve trace <pkg>` | v0.1 | Shortest transitive paths and direct code usages (`--workspace`, `--max-paths`, `--format`) |
 | `zsieve unused [dir]` | v0.1 | Focused list of `UNUSED`, `PHANTOM`, and `INDETERMINATE` dependencies |
 | `zsieve report [dir]` | v0.1 | Standalone offline HTML report styled in Zetilace *Warm Editorial Minimalism* |
 | `zsieve intel sync` / `status` | v0.2 | Import and inspect offline OSV snapshots in a local SQLite cache |
-| `zsieve reach [dir]` | v0.2 | Boundary-aware call-graph vulnerability reachability proofs |
+| `zsieve reach [dir]` | v0.2 | Boundary-aware call-graph vulnerability reachability proofs (`--advisory`, `--cache-dir`, `--format text\|json\|sarif\|html`, `--out`) |
 | `zsieve impact <pkg> <from> <to>` | v0.3 | `.d.ts` public API surface diff mapped to affected repo call sites |
 
 Both `zsieve` and `sieve` are exposed as CLI binaries (`zsieve` avoids collisions with RFC 5228 mail-filter tooling).

@@ -21,6 +21,7 @@ export const scanOptionsSchema = v.object({
   format: v.picklist(["text", "json", "sarif", "html"]),
   out: v.optional(nonEmptyString),
   adapter: adapterSelectionSchema,
+  cacheDir: v.optional(nonEmptyString),
   offline: v.boolean(),
   failOn: v.picklist(["none", "phantom", "unused", "reachable"]),
   deterministic: v.boolean(),
@@ -51,7 +52,19 @@ export const reportOptionsSchema = v.object({
   title: v.optional(nonEmptyString),
   format: v.picklist(["html", "json", "sarif"]),
   adapter: adapterSelectionSchema,
+  cacheDir: v.optional(nonEmptyString),
   offline: v.boolean(),
+});
+
+export const reachOptionsSchema = v.object({
+  dir: nonEmptyString,
+  advisory: v.optional(nonEmptyString),
+  cacheDir: nonEmptyString,
+  format: v.picklist(["text", "json", "sarif", "html"]),
+  out: v.optional(nonEmptyString),
+  adapter: adapterSelectionSchema,
+  offline: v.boolean(),
+  color: v.boolean(),
 });
 
 export const intelSyncOptionsSchema = v.object({
@@ -69,6 +82,7 @@ export type ScanCliOptions = v.InferOutput<typeof scanOptionsSchema>;
 export type TraceCliOptions = v.InferOutput<typeof traceOptionsSchema>;
 export type UnusedCliOptions = v.InferOutput<typeof unusedOptionsSchema>;
 export type ReportCliOptions = v.InferOutput<typeof reportOptionsSchema>;
+export type ReachCliOptions = v.InferOutput<typeof reachOptionsSchema>;
 export type IntelSyncCliOptions = v.InferOutput<typeof intelSyncOptionsSchema>;
 export type IntelStatusCliOptions = v.InferOutput<typeof intelStatusOptionsSchema>;
 

@@ -32,6 +32,7 @@
     "@zetilace/sieve-analyzer": "workspace:*",
     "@zetilace/sieve-graph": "workspace:*",
     "@zetilace/sieve-intel": "workspace:*",
+    "@zetilace/sieve-reachability": "workspace:*",
     "@zetilace/sieve-reporter": "workspace:*",
     "citty": "0.2.2",
     "valibot": "1.6.0"

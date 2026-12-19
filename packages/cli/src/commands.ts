@@ -6,7 +6,9 @@ import {
   compareText,
   type DependencyGraph,
   type PackageUsageRecord,
+  type ReachabilityProof,
   SCHEMA_VERSION,
+  type SieveReport,
   tracePackage,
 } from "@zetilace/sieve-graph";
 import {
@@ -26,6 +28,7 @@ import { type BuiltSieveReport, buildSieveReport, repositoryInfo, toolInfo } fro
 import {
   intelStatusOptionsSchema,
   intelSyncOptionsSchema,
+  reachOptionsSchema,
   reportOptionsSchema,
   scanOptionsSchema,
   traceOptionsSchema,
@@ -55,6 +58,10 @@ export const scanArgs = {
     options: ["auto", "node", "react", "next", "expo"],
     default: "auto",
     description: "Framework adapter selection",
+  },
+  "cache-dir": {
+    type: "string",
+    description: "Local SQLite intel cache directory for reachability enrichment",
   },
   offline: {
     type: "boolean",
@@ -170,10 +177,58 @@ export const reportArgs = {
     default: "auto",
     description: "Framework adapter selection",
   },
+  "cache-dir": {
+    type: "string",
+    description: "Local SQLite intel cache directory for reachability enrichment",
+  },
   offline: {
     type: "boolean",
     default: false,
     description: "Mark the report as offline",
+  },
+} satisfies ArgsDef;
+
+export const reachArgs = {
+  dir: {
+    type: "positional",
+    description: "Repository directory to analyze",
+    required: false,
+    default: ".",
+  },
+  advisory: {
+    type: "string",
+    description: "Restrict output to a single advisory ID",
+  },
+  "cache-dir": {
+    type: "string",
+    default: DEFAULT_INTEL_CACHE_DIR,
+    description: "Local SQLite intel cache directory",
+  },
+  format: {
+    type: "enum",
+    options: ["text", "json", "sarif", "html"],
+    default: "text",
+    description: "Output format",
+  },
+  out: {
+    type: "string",
+    description: "Write rendered output to a file",
+  },
+  adapter: {
+    type: "enum",
+    options: ["auto", "node", "react", "next", "expo"],
+    default: "auto",
+    description: "Framework adapter selection",
+  },
+  offline: {
+    type: "boolean",
+    default: false,
+    description: "Mark the run as explicitly offline",
+  },
+  color: {
+    type: "boolean",
+    default: true,
+    negativeDescription: "Disable ANSI color output",
   },
 } satisfies ArgsDef;
 
@@ -274,6 +329,7 @@ export const scanCommand = defineCommand({
         format: args["format"],
         out: args["out"],
         adapter: args["adapter"],
+        cacheDir: args["cache-dir"],
         offline: args["offline"],
         failOn: args["fail-on"],
         deterministic: true,
@@ -285,6 +341,7 @@ export const scanCommand = defineCommand({
     const built = await buildSieveReport(options.dir, {
       adapter: options.adapter,
       offline: options.offline,
+      ...(options.cacheDir !== undefined ? { cacheDir: options.cacheDir } : {}),
     });
     const content = renderScanReport(built, options.format, options.color);
     await emit(content, options.out);
@@ -547,6 +604,7 @@ export const reportCommand = defineCommand({
         title: args["title"],
         format: args["format"],
         adapter: args["adapter"],
+        cacheDir: args["cache-dir"],
         offline: args["offline"],
       },
       "report options",
@@ -555,6 +613,7 @@ export const reportCommand = defineCommand({
     const built = await buildSieveReport(options.dir, {
       adapter: options.adapter,
       offline: options.offline,
+      ...(options.cacheDir !== undefined ? { cacheDir: options.cacheDir } : {}),
     });
 
     let content: string;
@@ -572,6 +631,80 @@ export const reportCommand = defineCommand({
         break;
       case "sarif":
         content = renderSarif(built.report);
+        break;
+    }
+    await emit(content, options.out);
+    return 0;
+  },
+});
+
+function withFilteredReachability(
+  report: SieveReport,
+  advisoryId: string | undefined,
+): SieveReport {
+  if (advisoryId === undefined) {
+    return report;
+  }
+  const proofs: ReachabilityProof[] = (report.reachability ?? []).filter(
+    (proof) => proof.advisoryId === advisoryId,
+  );
+  const reachableCount = proofs.filter((proof) => proof.status === "REACHABLE").length;
+  const unreachableCount = proofs.filter((proof) => proof.status === "UNREACHABLE").length;
+  return {
+    ...report,
+    summary: {
+      ...report.summary,
+      reachableCount,
+      unreachableCount,
+    },
+    reachability: proofs,
+  };
+}
+
+export const reachCommand = defineCommand({
+  meta: {
+    name: "reach",
+    description: "Run boundary-aware call-graph reachability against the local intel cache",
+  },
+  args: reachArgs,
+  async run({ args }) {
+    const options = validateOptions(
+      reachOptionsSchema,
+      {
+        dir: args["dir"],
+        advisory: args["advisory"],
+        cacheDir: args["cache-dir"],
+        format: args["format"],
+        out: args["out"],
+        adapter: args["adapter"],
+        offline: args["offline"],
+        color: args["color"],
+      },
+      "reach options",
+    );
+
+    const built = await buildSieveReport(options.dir, {
+      adapter: options.adapter,
+      offline: options.offline,
+      cacheDir: options.cacheDir,
+    });
+    const report = withFilteredReachability(built.report, options.advisory);
+
+    let content: string;
+    switch (options.format) {
+      case "json":
+        content = renderJson(report, { deterministic: true });
+        break;
+      case "sarif":
+        content = renderSarif(report);
+        break;
+      case "html":
+        content = renderHtml(report);
+        break;
+      case "text":
+        content = withTrailingNewline(
+          renderTerminal(report, { noColor: !options.color, color: options.color }),
+        );
         break;
     }
     await emit(content, options.out);

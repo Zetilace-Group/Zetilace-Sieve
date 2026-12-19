@@ -234,6 +234,9 @@ importers:
       '@zetilace/sieve-intel':
         specifier: workspace:*
         version: link:../intel
+      '@zetilace/sieve-reachability':
+        specifier: workspace:*
+        version: link:../reachability
       '@zetilace/sieve-reporter':
         specifier: workspace:*
         version: link:../reporter
@@ -276,6 +279,28 @@ importers:
       '@types/semver':
         specifier: 7.8.0
         version: 7.8.0
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+
+  packages/reachability:
+    dependencies:
+      '@zetilace/sieve-analyzer':
+        specifier: workspace:*
+        version: link:../analyzer
+      '@zetilace/sieve-graph':
+        specifier: workspace:*
+        version: link:../graph
+      '@zetilace/sieve-intel':
+        specifier: workspace:*
+        version: link:../intel
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+    devDependencies:
       tsup:
         specifier: 9.0.0
         version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
