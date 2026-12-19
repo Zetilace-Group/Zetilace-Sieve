@@ -16,8 +16,27 @@ import {
 
 // tsup/esbuild strips the `node:` prefix from built-ins it does not recognize,
 // which breaks `node:sqlite`; load it through createRequire to keep the specifier intact.
+// Node 22 prints an ExperimentalWarning for `node:sqlite` on first load; it is a
+// runtime implementation detail, not CLI output, so filter only that exact warning.
 const requireSqlite = createRequire(import.meta.url);
-const { DatabaseSync } = requireSqlite("node:sqlite") as typeof import("node:sqlite");
+
+function loadSqliteModule(): typeof import("node:sqlite") {
+  const originalEmitWarning = process.emitWarning;
+  process.emitWarning = ((warning: string | Error, ...args: unknown[]) => {
+    const message = typeof warning === "string" ? warning : warning.message;
+    if (message.startsWith("SQLite is an experimental feature")) {
+      return;
+    }
+    Reflect.apply(originalEmitWarning, process, [warning, ...args]);
+  }) as typeof process.emitWarning;
+  try {
+    return requireSqlite("node:sqlite") as typeof import("node:sqlite");
+  } finally {
+    process.emitWarning = originalEmitWarning;
+  }
+}
+
+const { DatabaseSync } = loadSqliteModule();
 
 /** Resolves the SQLite cache file path inside a user-facing cache directory. */
 export function resolveIntelCacheDbPath(cacheDir: string): string {

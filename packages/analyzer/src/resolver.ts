@@ -124,6 +124,14 @@ function isInsideNodeModules(absolutePath: string): boolean {
   return toPosixPath(absolutePath).split("/").includes("node_modules");
 }
 
+function isWithinRoot(rootDir: string, absolutePath: string): boolean {
+  const relative = path.relative(rootDir, absolutePath);
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
+}
+
 function tryResolve(
   factory: ResolverFactory,
   fromAbsoluteFile: string,
@@ -203,7 +211,11 @@ export function createModuleResolver(options: ModuleResolverOptions): ModuleReso
       if (resolvedAbsolute !== undefined) {
         const resolvedPath = relativePosixPath(rootDir, resolvedAbsolute);
         if (packageName !== undefined && isInsideNodeModules(resolvedAbsolute)) {
-          return { specifier, kind: "external", packageName, resolvedPath };
+          // Do not leak node_modules paths from outside the analyzed repository
+          // (for example a parent monorepo's hoisted store) into evidence.
+          return isWithinRoot(rootDir, resolvedAbsolute)
+            ? { specifier, kind: "external", packageName, resolvedPath }
+            : { specifier, kind: "external", packageName };
         }
         return { specifier, kind: "local", resolvedPath };
       }
