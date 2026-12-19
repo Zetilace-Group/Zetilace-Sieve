@@ -64,21 +64,28 @@ describe("detectCycles", () => {
     expect(detectCycles(nodes, edges, 100)).toEqual([["a"], ["a", "b"], ["b", "c"]]);
   });
 
-  it("handles deep graphs iteratively without recursion overflow", () => {
-    const size = 2000;
-    const nodes = Array.from(
-      { length: size },
-      (_, index) => `node-${index.toString().padStart(4, "0")}`,
-    );
-    const edges = nodes.map((node, index) => ({
-      from: node,
-      to: nodes[(index + 1) % size] ?? node,
-    }));
-    const cycles = detectCycles(nodes, edges, 10);
-    expect(cycles).toHaveLength(1);
-    expect(cycles[0]).toHaveLength(size);
-    expect(cycles[0]?.[0]).toBe("node-0000");
-  });
+  // 2000-node Johnson enumeration is CPU-heavy on mobile/emulated runners.
+  const deepGraphTimeoutMs = 30_000;
+
+  it(
+    "handles deep graphs iteratively without recursion overflow",
+    () => {
+      const size = 2000;
+      const nodes = Array.from(
+        { length: size },
+        (_, index) => `node-${index.toString().padStart(4, "0")}`,
+      );
+      const edges = nodes.map((node, index) => ({
+        from: node,
+        to: nodes[(index + 1) % size] ?? node,
+      }));
+      const cycles = detectCycles(nodes, edges, 10);
+      expect(cycles).toHaveLength(1);
+      expect(cycles[0]).toHaveLength(size);
+      expect(cycles[0]?.[0]).toBe("node-0000");
+    },
+    deepGraphTimeoutMs,
+  );
 });
 
 describe("tracePackage", () => {

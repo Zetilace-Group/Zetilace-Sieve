@@ -1,0 +1,447 @@
+import type { AnalyzeUsageOptions } from "@zetilace/sieve-analyzer";
+import { analyzeUsage } from "@zetilace/sieve-analyzer";
+import type {
+  DependencyEdge,
+  DependencyGraph,
+  DependencyNode,
+  WorkspaceInfo,
+} from "@zetilace/sieve-graph";
+import { buildDependencyGraph } from "@zetilace/sieve-graph";
+import { describe, expect, it } from "vitest";
+
+import type { FixtureName } from "./helpers.js";
+import {
+  expectCanonicalUsage,
+  FIXTURE_NAMES,
+  fixtureDir,
+  REPO_ROOT,
+  requireRecord,
+  withTempRepo,
+} from "./helpers.js";
+
+function optionsForFixture(name: FixtureName): AnalyzeUsageOptions {
+  switch (name) {
+    case "react-vite":
+      return { adapter: "react" };
+    case "nextjs-app":
+      return { adapter: "next" };
+    case "expo-rn":
+      return { adapter: "expo" };
+    default:
+      return {};
+  }
+}
+
+function lineColumn(line: string, needle: string): number {
+  const index = line.indexOf(needle);
+  if (index === -1) {
+    throw new Error(`Needle ${needle} not found in ${line}`);
+  }
+  return index + 1;
+}
+
+function soleWorkspaceName(graph: DependencyGraph): string {
+  const workspace = graph.workspaces[0];
+  if (workspace === undefined) {
+    throw new Error("Expected at least one workspace");
+  }
+  return workspace.name;
+}
+
+describe("analyzeUsage on fixtures", () => {
+  for (const name of FIXTURE_NAMES) {
+    it(`${name}: produces deterministic, canonical, path-safe output`, async () => {
+      const rootDir = fixtureDir(name);
+      const { graph, diagnostics: graphDiagnostics } = buildDependencyGraph(rootDir);
+      expect(graphDiagnostics).toEqual([]);
+
+      const options = optionsForFixture(name);
+      const first = await analyzeUsage(rootDir, graph, options);
+      const second = await analyzeUsage(rootDir, graph, options);
+
+      expect(JSON.stringify(second)).toBe(JSON.stringify(first));
+      expectCanonicalUsage(first.usage);
+
+      const serialized = JSON.stringify(first);
+      expect(serialized).not.toContain(REPO_ROOT);
+      expect(serialized).not.toContain("file://");
+      expect(serialized).not.toContain("\\\\");
+      for (const record of first.usage) {
+        for (const evidence of record.evidence) {
+          expect(evidence.file.startsWith("/")).toBe(false);
+          expect(evidence.file.startsWith("./")).toBe(false);
+          expect(evidence.line).toBeGreaterThanOrEqual(1);
+          expect(evidence.column).toBeGreaterThanOrEqual(1);
+          if (evidence.resolvedPath !== undefined) {
+            expect(evidence.resolvedPath.startsWith("/")).toBe(false);
+            expect(evidence.resolvedPath.includes("\\")).toBe(false);
+          }
+        }
+      }
+    });
+  }
+
+  it("node-basic: reports phantom, dynamic ambiguity, and multi-version paths", async () => {
+    const rootDir = fixtureDir("node-basic");
+    const { graph } = buildDependencyGraph(rootDir);
+    const workspace = soleWorkspaceName(graph);
+    const { usage, diagnostics } = await analyzeUsage(rootDir, graph);
+
+    const debug = requireRecord(usage, workspace, "debug");
+    expect(debug.status).toBe("USED");
+    expect(debug.runtimeUsed).toBe(true);
+    expect(debug.resolvedVersions).toEqual(["2.6.9", "4.4.3"]);
+    expect(debug.evidence).toEqual([
+      {
+        file: "src/index.js",
+        line: 4,
+        column: 15,
+        specifier: "debug",
+        importKind: "cjs-require",
+        boundary: "unknown",
+        proof: "PROVEN",
+        adapter: "node",
+      },
+    ]);
+
+    expect(requireRecord(usage, workspace, "finalhandler").status).toBe("USED");
+
+    const phantom = requireRecord(usage, workspace, "ms");
+    expect(phantom.status).toBe("PHANTOM");
+    expect(phantom.declaredSections).toEqual([]);
+    expect(phantom.resolvedVersions).toEqual(["2.0.0", "2.1.3"]);
+    expect(phantom.evidence[0]).toMatchObject({
+      file: "src/index.js",
+      line: 7,
+      column: 12,
+      specifier: "ms",
+      importKind: "cjs-require",
+    });
+
+    // Dynamic require in dynamic-loader.js prevents guessing UNUSED for
+    // declared but unobserved devDependencies in the same workspace.
+    expect(requireRecord(usage, workspace, "es5-ext").status).toBe("INDETERMINATE");
+    expect(requireRecord(usage, workspace, "typescript").status).toBe("INDETERMINATE");
+    expect(usage.map((record) => record.packageName)).not.toContain("node:fs");
+
+    expect(diagnostics).toEqual([
+      {
+        code: "DYNAMIC_REQUIRE",
+        severity: "warning",
+        message: "Dynamic require() with a non-literal argument cannot be resolved statically.",
+        file: "src/dynamic-loader.js",
+        line: 7,
+        column: 10,
+      },
+    ]);
+  });
+
+  it("react-vite: records type-only usage, JSX runtime, and genuinely unused packages", async () => {
+    const rootDir = fixtureDir("react-vite");
+    const { graph } = buildDependencyGraph(rootDir);
+    const workspace = soleWorkspaceName(graph);
+    const { usage, diagnostics } = await analyzeUsage(rootDir, graph, { adapter: "react" });
+
+    const dayjs = requireRecord(usage, workspace, "dayjs");
+    expect(dayjs.status).toBe("USED");
+    expect(dayjs.runtimeUsed).toBe(false);
+    expect(dayjs.typeOnlyUsed).toBe(true);
+    expect(dayjs.evidence).toHaveLength(1);
+    expect(dayjs.evidence[0]).toMatchObject({
+      file: "src/App.tsx",
+      line: 3,
+      specifier: "dayjs",
+      importKind: "type-only",
+      proof: "PROVEN",
+      adapter: "react",
+    });
+
+    const react = requireRecord(usage, workspace, "react");
+    expect(react.status).toBe("USED");
+    expect(react.runtimeUsed).toBe(true);
+    const jsxEvidence = react.evidence.filter((evidence) => evidence.importKind === "jsx-runtime");
+    expect(jsxEvidence.length).toBeGreaterThan(0);
+    for (const evidence of jsxEvidence) {
+      expect(evidence.specifier).toBe("react/jsx-runtime");
+      expect(evidence.proof).toBe("ADAPTER");
+      expect(evidence.adapter).toBe("react");
+      expect(evidence.note).toBe("JSX syntax present");
+    }
+
+    expect(requireRecord(usage, workspace, "clsx").status).toBe("USED");
+    expect(requireRecord(usage, workspace, "react-dom").status).toBe("USED");
+    expect(requireRecord(usage, workspace, "lodash-es").status).toBe("UNUSED");
+    expect(requireRecord(usage, workspace, "typescript").status).toBe("UNUSED");
+    // tsconfig aliases and local relative imports never become phantom packages.
+    expect(usage.map((record) => record.packageName)).not.toContain("@");
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("nextjs-app: extracts App Router, Pages Router, middleware, and next subpaths", async () => {
+    const rootDir = fixtureDir("nextjs-app");
+    const { graph } = buildDependencyGraph(rootDir);
+    const workspace = soleWorkspaceName(graph);
+    const { usage, diagnostics } = await analyzeUsage(rootDir, graph, { adapter: "next" });
+
+    const next = requireRecord(usage, workspace, "next");
+    expect(next.status).toBe("USED");
+    expect(next.typeOnlyUsed).toBe(true);
+    const specifiers = new Set(next.evidence.map((evidence) => evidence.specifier));
+    expect(specifiers.has("next/server")).toBe(true);
+    expect(specifiers.has("next/dynamic")).toBe(true);
+    expect(specifiers.has("next/link")).toBe(true);
+    expect(specifiers.has("next")).toBe(true);
+    for (const evidence of next.evidence) {
+      expect(evidence.adapter).toBe("next");
+    }
+
+    expect(requireRecord(usage, workspace, "react").status).toBe("USED");
+    expect(requireRecord(usage, workspace, "zod").status).toBe("USED");
+    expect(requireRecord(usage, workspace, "react-dom").status).toBe("UNUSED");
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("expo-rn: falls back to Babel for Flow syntax and records diagnostics", async () => {
+    const rootDir = fixtureDir("expo-rn");
+    const { graph } = buildDependencyGraph(rootDir);
+    const workspace = soleWorkspaceName(graph);
+    const { usage, diagnostics } = await analyzeUsage(rootDir, graph, { adapter: "expo" });
+
+    expect(diagnostics).toEqual([
+      {
+        code: "PARSE_FALLBACK_FLOW",
+        severity: "info",
+        message: "Flow syntax detected; parsed with the @babel/parser fallback.",
+        file: "src/legacy-flow.js",
+      },
+    ]);
+
+    const expo = requireRecord(usage, workspace, "expo");
+    expect(expo.status).toBe("USED");
+    const expoSpecifiers = new Set(expo.evidence.map((evidence) => evidence.specifier));
+    expect(expoSpecifiers.has("expo")).toBe(true);
+    expect(expoSpecifiers.has("expo/metro-config")).toBe(true);
+    for (const evidence of expo.evidence) {
+      expect(evidence.adapter).toBe("expo");
+    }
+
+    expect(requireRecord(usage, workspace, "expo-status-bar").status).toBe("USED");
+    expect(requireRecord(usage, workspace, "react-native").status).toBe("USED");
+    const react = requireRecord(usage, workspace, "react");
+    expect(react.status).toBe("USED");
+    expect(react.evidence.some((evidence) => evidence.importKind === "jsx-runtime")).toBe(true);
+  });
+
+  it("pnpm-monorepo: keeps internal workspaces separate from external and duplicate packages", async () => {
+    const rootDir = fixtureDir("pnpm-monorepo");
+    const { graph } = buildDependencyGraph(rootDir);
+    const { usage, diagnostics } = await analyzeUsage(rootDir, graph);
+
+    const internal = requireRecord(usage, "@fixture/web", "@fixture/shared");
+    expect(internal.status).toBe("INTERNAL_WORKSPACE");
+    expect(internal.declaredSections).toEqual(["dependencies"]);
+    expect(internal.resolvedVersions).toEqual(["workspace:packages/shared"]);
+    expect(internal.evidence).toEqual([
+      {
+        file: "apps/web/src/main.ts",
+        line: 1,
+        column: 45,
+        specifier: "@fixture/shared",
+        importKind: "esm-static",
+        resolvedPath: "packages/shared",
+        boundary: "unknown",
+        proof: "PROVEN",
+        adapter: "node",
+      },
+    ]);
+
+    const webMs = requireRecord(usage, "@fixture/web", "ms");
+    expect(webMs.status).toBe("USED");
+    expect(webMs.resolvedVersions).toEqual(["2.0.0", "2.1.3"]);
+    expect(webMs.shortestPaths).toHaveLength(2);
+
+    const sharedMs = requireRecord(usage, "@fixture/shared", "ms");
+    expect(sharedMs.status).toBe("USED");
+    expect(sharedMs.resolvedVersions).toEqual(["2.0.0"]);
+    expect(sharedMs.evidence[0]).toMatchObject({
+      file: "packages/shared/src/index.ts",
+      line: 1,
+      specifier: "ms",
+      importKind: "esm-static",
+    });
+
+    expect(diagnostics).toEqual([]);
+  });
+});
+
+function syntheticWorkspace(): WorkspaceInfo {
+  return {
+    name: "synthetic-app",
+    path: ".",
+    adapters: ["node"],
+    declaredDependencies: {
+      "used-pkg": "^1.0.0",
+      "type-pkg": "^1.0.0",
+      "unused-pkg": "^1.0.0",
+      "ambiguous-pkg": "^1.0.0",
+    },
+    declaredDevDependencies: {},
+    declaredPeerDependencies: {},
+    declaredOptionalDependencies: {},
+  };
+}
+
+function syntheticNode(name: string): DependencyNode {
+  return {
+    id: `${name}@1.0.0`,
+    name,
+    version: "1.0.0",
+    isInternal: false,
+    isDevOnly: false,
+    isOptional: false,
+    directInWorkspaces: ["synthetic-app"],
+    minDepth: 1,
+  };
+}
+
+function syntheticGraph(): DependencyGraph {
+  const names = ["used-pkg", "type-pkg", "unused-pkg", "ambiguous-pkg"];
+  const edges: DependencyEdge[] = names.map((name) => ({
+    from: "workspace:synthetic-app",
+    to: `${name}@1.0.0`,
+    kind: "dependencies",
+  }));
+  return {
+    lockfile: "none",
+    workspaces: [syntheticWorkspace()],
+    nodes: names.map(syntheticNode),
+    edges,
+    cycles: [],
+    duplicates: [],
+  };
+}
+
+describe("analyzeUsage on a synthetic repository", () => {
+  it("records unresolved local/alias diagnostics, ignores builtins, and downgrades unused packages", async () => {
+    await withTempRepo(async ({ dir, write }) => {
+      const appLines = [
+        'import used from "used-pkg";',
+        'import type { T } from "type-pkg";',
+        'import phantom from "phantom-pkg";',
+        'import "./missing-local";',
+        'import alias from "@/missing-alias";',
+        'import fs from "node:fs";',
+        "export const value: T | null = used ?? phantom ?? alias ?? fs;",
+      ];
+      const dynamicLine = "export const load = (name: string) => require(name);";
+      const brokenLine = "const = ;";
+      const appSource = appLines.join("\n");
+      await write("src/app.ts", appSource);
+      await write("src/dynamic.ts", dynamicLine);
+      await write("src/broken.ts", brokenLine);
+
+      const result = await analyzeUsage(dir, syntheticGraph());
+      expect(result.usage).toHaveLength(5);
+
+      const used = requireRecord(result.usage, "synthetic-app", "used-pkg");
+      expect(used.status).toBe("USED");
+      expect(used.runtimeUsed).toBe(true);
+      expect(used.evidence[0]).toMatchObject({
+        file: "src/app.ts",
+        line: 1,
+        specifier: "used-pkg",
+        importKind: "esm-static",
+        adapter: "node",
+      });
+
+      const typeOnly = requireRecord(result.usage, "synthetic-app", "type-pkg");
+      expect(typeOnly.status).toBe("USED");
+      expect(typeOnly.runtimeUsed).toBe(false);
+      expect(typeOnly.typeOnlyUsed).toBe(true);
+      expect(typeOnly.evidence[0]).toMatchObject({
+        file: "src/app.ts",
+        line: 2,
+        specifier: "type-pkg",
+        importKind: "type-only",
+      });
+
+      const phantom = requireRecord(result.usage, "synthetic-app", "phantom-pkg");
+      expect(phantom.status).toBe("PHANTOM");
+      expect(phantom.declaredSections).toEqual([]);
+      expect(phantom.evidence[0]).toMatchObject({
+        file: "src/app.ts",
+        line: 3,
+        specifier: "phantom-pkg",
+      });
+
+      expect(requireRecord(result.usage, "synthetic-app", "unused-pkg").status).toBe(
+        "INDETERMINATE",
+      );
+      expect(requireRecord(result.usage, "synthetic-app", "ambiguous-pkg").status).toBe(
+        "INDETERMINATE",
+      );
+      expect(result.usage.map((record) => record.packageName)).not.toContain("fs");
+      expect(result.usage.map((record) => record.packageName)).not.toContain("node:fs");
+
+      const diagnosticSummary = result.diagnostics.map(
+        (diagnostic) => `${diagnostic.code}:${diagnostic.file ?? ""}`,
+      );
+      expect(diagnosticSummary).toEqual([
+        "DYNAMIC_REQUIRE:src/dynamic.ts",
+        "PARSE_FAILED:src/broken.ts",
+        "UNRESOLVED_SPECIFIER:src/app.ts",
+        "UNRESOLVED_SPECIFIER:src/app.ts",
+      ]);
+
+      const dynamicDiagnostics = result.diagnostics.filter(
+        (diagnostic) => diagnostic.code === "DYNAMIC_REQUIRE",
+      );
+      expect(dynamicDiagnostics).toEqual([
+        {
+          code: "DYNAMIC_REQUIRE",
+          severity: "warning",
+          message: "Dynamic require() with a non-literal argument cannot be resolved statically.",
+          file: "src/dynamic.ts",
+          line: 1,
+          column: lineColumn(dynamicLine, "require"),
+        },
+      ]);
+
+      const parseFailure = result.diagnostics.find(
+        (diagnostic) => diagnostic.code === "PARSE_FAILED",
+      );
+      expect(parseFailure).toMatchObject({
+        code: "PARSE_FAILED",
+        severity: "warning",
+        file: "src/broken.ts",
+      });
+      expect(parseFailure?.message).toContain("Unable to parse src/broken.ts");
+
+      const unresolved = result.diagnostics.filter(
+        (diagnostic) => diagnostic.code === "UNRESOLVED_SPECIFIER",
+      );
+      expect(unresolved).toEqual([
+        {
+          code: "UNRESOLVED_SPECIFIER",
+          severity: "warning",
+          message: 'Unable to resolve module specifier "./missing-local".',
+          file: "src/app.ts",
+          line: 4,
+          column: lineColumn(appLines[3] ?? "", '"'),
+        },
+        {
+          code: "UNRESOLVED_SPECIFIER",
+          severity: "warning",
+          message: 'Unable to resolve module specifier "@/missing-alias".',
+          file: "src/app.ts",
+          line: 5,
+          column: lineColumn(appLines[4] ?? "", '"'),
+        },
+      ]);
+
+      const overridden = await analyzeUsage(dir, syntheticGraph(), { adapter: "next" });
+      const overriddenUsed = requireRecord(overridden.usage, "synthetic-app", "used-pkg");
+      expect(overriddenUsed.evidence[0]?.adapter).toBe("next");
+    });
+  });
+});
