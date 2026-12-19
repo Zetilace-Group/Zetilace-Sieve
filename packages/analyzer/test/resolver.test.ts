@@ -169,6 +169,32 @@ describe("createModuleResolver", () => {
     });
   });
 
+  it("does not emit resolved paths for packages resolved outside the repository root", async () => {
+    await withTempRepo(async ({ dir, write }) => {
+      await write(
+        "workspace/package.json",
+        JSON.stringify({ name: "outer-root-probe", type: "module" }),
+      );
+      await write("workspace/src/app.ts", "export {};\n");
+      await write(
+        "node_modules/outer-root-pkg/package.json",
+        JSON.stringify({ name: "outer-root-pkg", version: "1.0.0", main: "./index.js" }),
+      );
+      await write("node_modules/outer-root-pkg/index.js", "export const outer = true;\n");
+
+      const resolver = createModuleResolver({
+        rootDir: path.join(dir, "workspace"),
+        workspaces: [],
+      });
+
+      expect(resolver.resolve("src/app.ts", "outer-root-pkg")).toEqual({
+        specifier: "outer-root-pkg",
+        kind: "external",
+        packageName: "outer-root-pkg",
+      });
+    });
+  });
+
   it("maps TypeScript NodeNext .js specifiers to .ts sources", async () => {
     await withTempRepo(async ({ dir, write }) => {
       await write("package.json", JSON.stringify({ name: "ext-alias-probe", type: "module" }));
