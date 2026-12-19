@@ -2,7 +2,8 @@
 /**
  * `@zetilace/sieve` CLI entrypoint (`zsieve`, alias `sieve`).
  *
- * Commands: `scan`, `trace`, `unused`, `report`, `reach`, `intel sync`, `intel status`.
+ * Commands: `scan`, `trace`, `unused`, `report`, `reach`, `impact`, `intel sync`,
+ * `intel status`.
  * Exit codes: `0` clean/passed, `1` policy threshold triggered,
  * `2` input/configuration error, `3` unexpected internal error.
  */
@@ -11,10 +12,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { GraphInputError, SCHEMA_VERSION } from "@zetilace/sieve-graph";
+import { ImpactInputError } from "@zetilace/sieve-impact";
 import { IntelInputError } from "@zetilace/sieve-intel";
 import { type ArgsDef, type CommandDef, defineCommand, renderUsage, runCommand } from "citty";
 
 import {
+  impactArgs,
+  impactCommand,
   intelCommand,
   intelStatusArgs,
   intelStatusCommand,
@@ -51,6 +55,7 @@ export const rootCommand = defineCommand({
     unused: unusedCommand,
     report: reportCommand,
     reach: reachCommand,
+    impact: impactCommand,
     intel: intelCommand,
   },
 });
@@ -142,6 +147,15 @@ async function dispatch(rawArgs: readonly string[]): Promise<number> {
       const { result } = await runCommand(reachCommand, { rawArgs: rest });
       return typeof result === "number" ? result : 0;
     }
+    case "impact": {
+      if (hasHelpFlag(rest)) {
+        await printUsage(impactCommand, rootCommand);
+        return 0;
+      }
+      parseStrictArgs(impactArgs, rest, "impact", { minPositionals: 3, maxPositionals: 3 });
+      const { result } = await runCommand(impactCommand, { rawArgs: rest });
+      return typeof result === "number" ? result : 0;
+    }
     case "intel": {
       const [subcommand, ...subRest] = rest;
       if (
@@ -191,6 +205,7 @@ export async function main(rawArgs: readonly string[] = process.argv.slice(2)): 
     if (
       error instanceof CliInputError ||
       error instanceof GraphInputError ||
+      error instanceof ImpactInputError ||
       error instanceof IntelInputError ||
       isCittyError(error)
     ) {

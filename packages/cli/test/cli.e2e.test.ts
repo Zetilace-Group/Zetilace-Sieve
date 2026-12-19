@@ -14,6 +14,7 @@ const DIST_ARTIFACTS = [
   path.join(REPO_ROOT, "packages/analyzer/dist/index.js"),
   path.join(REPO_ROOT, "packages/intel/dist/index.js"),
   path.join(REPO_ROOT, "packages/reachability/dist/index.js"),
+  path.join(REPO_ROOT, "packages/impact/dist/index.js"),
   path.join(REPO_ROOT, "packages/reporter/dist/index.js"),
 ];
 
@@ -169,6 +170,14 @@ interface ReportJson {
     callChain: Array<{ file: string; line: number; symbol: string }>;
     reason: string;
   }>;
+  impact?: Array<{
+    packageName: string;
+    fromVersion: string;
+    toVersion: string;
+    symbol: string;
+    changeKind: string;
+    affectedUsages: Array<{ file: string; line: number; column: number }>;
+  }>;
 }
 
 function syncReachabilityCache(cacheDir: string): void {
@@ -207,7 +216,7 @@ describe("zsieve CLI (E2E)", () => {
     expect(help.status).toBe(0);
     expect(help.stderr).toBe("");
     expect(help.stdout).toMatch(/USAGE/i);
-    for (const command of ["scan", "trace", "unused", "report", "reach", "intel"]) {
+    for (const command of ["scan", "trace", "unused", "report", "reach", "impact", "intel"]) {
       expect(help.stdout).toContain(command);
     }
 
@@ -235,6 +244,14 @@ describe("zsieve CLI (E2E)", () => {
     expect(reachHelp.stdout).toContain("--advisory");
     expect(reachHelp.stdout).toContain("--cache-dir");
     expect(reachHelp.stdout).toContain("--no-color");
+
+    const impactHelp = runCli(["impact", "--help"]);
+    expect(impactHelp.status).toBe(0);
+    expect(impactHelp.stdout).toMatch(/USAGE/i);
+    expect(impactHelp.stdout).toContain("--format");
+    expect(impactHelp.stdout).toContain("--out");
+    expect(impactHelp.stdout).toContain("--dir");
+    expect(impactHelp.stdout).toContain("--offline");
 
     const intelHelp = runCli(["intel", "--help"]);
     expect(intelHelp.status).toBe(0);
@@ -274,6 +291,32 @@ describe("zsieve CLI (E2E)", () => {
       {
         args: ["reach", "fixtures/reachability-app", "--advisory"],
         pattern: /Missing value/i,
+      },
+      { args: ["impact", "report-kit"], pattern: /Missing required argument/i },
+      {
+        args: [
+          "impact",
+          "report-kit",
+          "fixtures/impact-dts/from",
+          "fixtures/impact-dts/to",
+          "--format",
+          "xml",
+        ],
+        pattern: /Invalid|Expected/i,
+      },
+      {
+        args: [
+          "impact",
+          "report-kit",
+          "fixtures/impact-dts/from",
+          "fixtures/impact-dts/to",
+          "extra",
+        ],
+        pattern: /Too many positional/i,
+      },
+      {
+        args: ["impact", "report-kit", "fixtures/impact-dts/missing", "fixtures/impact-dts/to"],
+        pattern: /Unable to resolve|offline/i,
       },
       {
         args: ["reach", "fixtures/reachability-app", "extra-dir"],
@@ -1035,6 +1078,113 @@ describe("zsieve CLI (E2E)", () => {
     const enrichedReportJson = runCli(["report", dir, "--cache-dir", cacheDir, "--format", "json"]);
     expect(enrichedReportJson.status).toBe(0);
     expect(parseJson<ReportJson>(enrichedReportJson.stdout).reachability).toHaveLength(5);
+  });
+
+  it("diffs .d.ts API surfaces and maps affected call sites via the impact command", () => {
+    const dir = "fixtures/impact-dts/app";
+    const from = "fixtures/impact-dts/from";
+    const to = "fixtures/impact-dts/to";
+    const baseArgs = ["impact", "report-kit", from, to, "--dir", dir];
+
+    const text = runCli([...baseArgs, "--no-color"]);
+    expect(text.status).toBe(0);
+    expect(text.stderr).toBe("");
+    expect(text.stdout).toContain("Zetilace Sieve — Change Impact");
+    expect(text.stdout).toContain(
+      "Zetilace Sieve — Change Impact\nPackage: report-kit · 1.0.0 → 2.0.0",
+    );
+    expect(text.stdout).toContain("\n  [REMOVED] legacyExport\n    src/main.ts:4:3");
+    expect(text.stdout).toContain("\n  [REMOVED] unusedBreaking\n    no affected call sites");
+    expect(text.stdout).toContain("impacted call sites: 7");
+    expect(text.stdout).toContain("[REMOVED] legacyExport");
+    expect(text.stdout).toContain("[REMOVED] Reporter.legacyFormat");
+    expect(text.stdout).toContain("[REMOVED] unusedBreaking");
+    expect(text.stdout).toContain("[SIGNATURE_CHANGED] createClient");
+    expect(text.stdout).toContain("[TYPE_INCOMPATIBLE] ReportOptions");
+    expect(text.stdout).toContain("[ADDED] streamReport");
+    expect(text.stdout).toContain("no affected call sites");
+    expect(text.stdout).toContain("src/main.ts:13:16");
+    expect(text.stdout).not.toContain("\u001b[");
+
+    const jsonResult = runCli([...baseArgs, "--format", "json", "--offline"]);
+    expect(jsonResult.status).toBe(0);
+    expect(jsonResult.stderr).toBe("");
+    const report = parseJson<ReportJson>(jsonResult.stdout);
+    expect(report.schemaVersion).toBe("1.0.0");
+    expect(report.generatedAt).toBeUndefined();
+    expect(report.repository).toEqual({
+      rootName: "impact-dts-app",
+      lockfile: "npm",
+      adapters: ["node"],
+      offline: true,
+    });
+    expect(report.summary["impactedCallSiteCount"]).toBe(7);
+    expect(report.impact?.map((record) => `${record.changeKind}:${record.symbol}`)).toEqual([
+      "TYPE_INCOMPATIBLE:ReportOptions",
+      "REMOVED:Reporter.legacyFormat",
+      "SIGNATURE_CHANGED:createClient",
+      "REMOVED:legacyExport",
+      "ADDED:streamReport",
+      "REMOVED:unusedBreaking",
+    ]);
+    const bySymbol = new Map((report.impact ?? []).map((record) => [record.symbol, record]));
+    expect(bySymbol.get("legacyExport")?.affectedUsages).toEqual([
+      { file: "src/main.ts", line: 4, column: 3 },
+      { file: "src/main.ts", line: 13, column: 16 },
+    ]);
+    expect(bySymbol.get("createClient")).toMatchObject({
+      packageName: "report-kit",
+      fromVersion: "1.0.0",
+      toVersion: "2.0.0",
+      affectedUsages: [
+        { file: "src/main.ts", line: 3, column: 3 },
+        { file: "src/main.ts", line: 11, column: 16 },
+      ],
+    });
+    expect(bySymbol.get("unusedBreaking")).toMatchObject({
+      changeKind: "REMOVED",
+      affectedUsages: [],
+    });
+    expect(bySymbol.get("streamReport")).toMatchObject({
+      changeKind: "ADDED",
+      affectedUsages: [],
+    });
+    expect(jsonResult.stdout).not.toContain(REPO_ROOT);
+    expect(jsonResult.stdout).not.toContain(tempRoot);
+
+    const repeated = runCli([...baseArgs, "--format", "json", "--offline"]);
+    expect(repeated.status).toBe(0);
+    expect(repeated.stdout).toBe(jsonResult.stdout);
+
+    const outFile = path.join(tempRoot, "impact", "impact.json");
+    const written = runCli([...baseArgs, "--format", "json", "--offline", "--out", outFile]);
+    expect(written.status).toBe(0);
+    expect(written.stdout).toBe("");
+    expect(fs.readFileSync(outFile, "utf8")).toBe(jsonResult.stdout);
+
+    const singleFile = runCli([
+      "impact",
+      "report-kit",
+      `${from}/index.d.ts`,
+      `${to}/index.d.ts`,
+      "--dir",
+      dir,
+      "--format",
+      "json",
+    ]);
+    expect(singleFile.status).toBe(0);
+    expect(parseJson<ReportJson>(singleFile.stdout).impact).toHaveLength(6);
+
+    const htmlResult = runCli([...baseArgs, "--format", "html"]);
+    expect(htmlResult.status).toBe(0);
+    expect(htmlResult.stderr).toBe("");
+    expect(htmlResult.stdout).toContain('<section class="report-section" id="impact">');
+    expect(htmlResult.stdout).toContain("Change Impact");
+    expect(htmlResult.stdout).toContain('class="impact-card"');
+    expect(htmlResult.stdout).toContain("impact-status--removed");
+    expect(htmlResult.stdout).toContain("No affected call sites.");
+    expect(htmlResult.stdout).toContain("src/main.ts:13:16");
+    expect(htmlResult.stdout).not.toMatch(/https?:\/\//);
   });
 
   it("escapes hostile package names in HTML reports (XSS smoke)", () => {

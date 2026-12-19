@@ -405,40 +405,49 @@ function renderReachability(proofs: readonly ReachabilityProof[]): string {
     .join("");
 }
 
+function impactStatusClass(changeKind: ChangeImpactRecord["changeKind"]): string {
+  switch (changeKind) {
+    case "REMOVED":
+      return "impact-status--removed";
+    case "SIGNATURE_CHANGED":
+      return "impact-status--signature";
+    case "TYPE_INCOMPATIBLE":
+      return "impact-status--type";
+    case "ADDED":
+      return "impact-status--added";
+  }
+}
+
 function renderImpact(impact: readonly ChangeImpactRecord[]): string {
   if (impact.length === 0) {
     return '<p class="empty">No change impact records were reported.</p>';
   }
-  const rows = impact
+  return impact
     .map((record) => {
       const affected =
         record.affectedUsages.length === 0
-          ? '<span class="evidence-meta">—</span>'
-          : `<ul class="path-list">${record.affectedUsages
-              .map(
-                (usage) => `<li>${escapeHtml(`${usage.file}:${usage.line}:${usage.column}`)}</li>`,
-              )
-              .join("")}</ul>`;
+          ? '<p class="empty impact-empty">No affected call sites.</p>'
+          : [
+              `<p class="cell-label impact-usage-label">Affected call sites (${record.affectedUsages.length})</p>`,
+              `<ul class="path-list impact-usage-list">${record.affectedUsages
+                .map(
+                  (usage) =>
+                    `<li>${escapeHtml(`${usage.file}:${usage.line}:${usage.column}`)}</li>`,
+                )
+                .join("")}</ul>`,
+            ].join("");
       return [
-        "<tr>",
-        `<td><span class="package-name">${escapeHtml(record.packageName)}</span></td>`,
-        `<td class="mono">${escapeHtml(record.fromVersion)} → ${escapeHtml(record.toVersion)}</td>`,
-        `<td class="mono">${escapeHtml(record.symbol)}</td>`,
-        `<td class="mono">${escapeHtml(record.changeKind)}</td>`,
-        `<td>${affected}</td>`,
-        "</tr>",
+        '<article class="impact-card">',
+        '<div class="impact-card-head">',
+        `<span class="impact-status ${impactStatusClass(record.changeKind)}">${escapeHtml(record.changeKind)}</span>`,
+        `<span class="package-name">${escapeHtml(record.symbol)}</span>`,
+        `<span class="mono">${escapeHtml(record.packageName)}@${escapeHtml(record.fromVersion)} → @${escapeHtml(record.toVersion)}</span>`,
+        "</div>",
+        affected,
+        "</article>",
       ].join("");
     })
     .join("");
-  return [
-    '<div class="table-wrap">',
-    "<table>",
-    '<caption class="sr-only">Change impact records and affected call sites</caption>',
-    "<thead><tr><th>Package</th><th>Versions</th><th>Symbol</th><th>Change</th><th>Affected usages</th></tr></thead>",
-    `<tbody>${rows}</tbody>`,
-    "</table>",
-    "</div>",
-  ].join("");
 }
 
 const REPORT_SCRIPT = `
@@ -575,6 +584,11 @@ export function renderHtml(report: SieveReport, options: HtmlRenderOptions = {})
   if (unreachableCount !== undefined) {
     kpis.push(renderKpiCard("Unreachable", unreachableCount, "unreachable proofs"));
   }
+  if (summary.impactedCallSiteCount !== undefined) {
+    kpis.push(
+      renderKpiCard("Impacted Call Sites", summary.impactedCallSiteCount, "public API changes"),
+    );
+  }
 
   const presentStatuses = USAGE_STATUS_ORDER.filter((status) =>
     usage.some((record) => record.status === status),
@@ -610,7 +624,7 @@ export function renderHtml(report: SieveReport, options: HtmlRenderOptions = {})
       : [
           '<section class="report-section" id="impact">',
           sectionHeader("06", "Change Impact"),
-          '<p class="section-note">Public API surface changes mapped to affected application call sites.</p>',
+          '<p class="section-note">Public API surface changes mapped to affected application call sites. Breaking symbols list every impacted <span class="mono">file:line:column</span> reference.</p>',
           renderImpact(normalized.impact),
           "</section>",
         ].join("");

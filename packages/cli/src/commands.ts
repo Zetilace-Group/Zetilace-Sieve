@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   type AdapterId,
+  type ChangeImpactRecord,
   compareText,
   type DependencyGraph,
   type PackageUsageRecord,
@@ -11,6 +12,7 @@ import {
   type SieveReport,
   tracePackage,
 } from "@zetilace/sieve-graph";
+import { analyzeImpact, type ImpactAnalysisResult } from "@zetilace/sieve-impact";
 import {
   DEFAULT_INTEL_CACHE_DIR,
   getIntelStatus,
@@ -26,6 +28,8 @@ import { CliInputError, errorMessage } from "./errors.js";
 import { terminalSafe, withTrailingNewline } from "./output.js";
 import { type BuiltSieveReport, buildSieveReport, repositoryInfo, toolInfo } from "./report.js";
 import {
+  assertReportEnvelope,
+  impactOptionsSchema,
   intelStatusOptionsSchema,
   intelSyncOptionsSchema,
   reachOptionsSchema,
@@ -224,6 +228,55 @@ export const reachArgs = {
     type: "boolean",
     default: false,
     description: "Mark the run as explicitly offline",
+  },
+  color: {
+    type: "boolean",
+    default: true,
+    negativeDescription: "Disable ANSI color output",
+  },
+} satisfies ArgsDef;
+
+export const impactArgs = {
+  pkg: {
+    type: "positional",
+    description: "Package name to compare",
+    required: true,
+  },
+  from: {
+    type: "positional",
+    description: "Baseline local package directory, .d.ts file, .tgz tarball, or offline version",
+    required: true,
+  },
+  to: {
+    type: "positional",
+    description: "Target local package directory, .d.ts file, .tgz tarball, or offline version",
+    required: true,
+  },
+  dir: {
+    type: "string",
+    default: ".",
+    description: "Repository directory whose call sites are mapped",
+  },
+  format: {
+    type: "enum",
+    options: ["text", "json", "html"],
+    default: "text",
+    description: "Output format",
+  },
+  out: {
+    type: "string",
+    description: "Write rendered output to a file",
+  },
+  adapter: {
+    type: "enum",
+    options: ["auto", "node", "react", "next", "expo"],
+    default: "auto",
+    description: "Framework adapter selection for the report envelope",
+  },
+  offline: {
+    type: "boolean",
+    default: false,
+    description: "Mark the report as explicitly offline",
   },
   color: {
     type: "boolean",
@@ -705,6 +758,98 @@ export const reachCommand = defineCommand({
         content = withTrailingNewline(
           renderTerminal(report, { noColor: !options.color, color: options.color }),
         );
+        break;
+    }
+    await emit(content, options.out);
+    return 0;
+  },
+});
+
+function renderImpactText(
+  rootName: string,
+  result: ImpactAnalysisResult,
+  offline: boolean,
+): string {
+  const lines: string[] = [
+    "Zetilace Sieve — Change Impact",
+    `Package: ${result.packageName} · ${result.fromVersion} → ${result.toVersion}`,
+    `Repository: ${rootName} · offline: ${offline ? "yes" : "no"}`,
+    `Public symbols: ${result.fromSymbolCount} → ${result.toSymbolCount}`,
+    `API changes: ${result.changes.length} · impacted call sites: ${result.impactedCallSiteCount}`,
+  ];
+  if (result.records.length === 0) {
+    lines.push("");
+    lines.push("No public API changes found.");
+  } else {
+    for (const record of result.records) {
+      lines.push("");
+      lines.push(`  [${record.changeKind}] ${record.symbol}`);
+      if (record.affectedUsages.length === 0) {
+        lines.push("    no affected call sites");
+        continue;
+      }
+      for (const usage of record.affectedUsages) {
+        lines.push(`    ${usage.file}:${usage.line}:${usage.column}`);
+      }
+    }
+  }
+  return withTrailingNewline(lines.map((line) => terminalSafe(line)).join("\n"));
+}
+
+export const impactCommand = defineCommand({
+  meta: {
+    name: "impact",
+    description: "Diff public .d.ts API surfaces and map breaking changes to call sites",
+  },
+  args: impactArgs,
+  async run({ args }) {
+    const options = validateOptions(
+      impactOptionsSchema,
+      {
+        pkg: args["pkg"],
+        from: args["from"],
+        to: args["to"],
+        dir: args["dir"],
+        format: args["format"],
+        out: args["out"],
+        adapter: args["adapter"],
+        offline: args["offline"],
+        color: args["color"],
+      },
+      "impact options",
+    );
+
+    const result = await analyzeImpact({
+      packageName: options.pkg,
+      from: options.from,
+      to: options.to,
+      repoDir: options.dir,
+    });
+    const built = await buildSieveReport(options.dir, {
+      adapter: options.adapter,
+      offline: options.offline,
+    });
+    const impact: ChangeImpactRecord[] = result.records;
+    const report: SieveReport = {
+      ...built.report,
+      summary: {
+        ...built.report.summary,
+        impactedCallSiteCount: result.impactedCallSiteCount,
+      },
+      impact,
+    };
+    assertReportEnvelope(report);
+
+    let content: string;
+    switch (options.format) {
+      case "json":
+        content = renderJson(report, { deterministic: true });
+        break;
+      case "html":
+        content = renderHtml(report);
+        break;
+      case "text":
+        content = renderImpactText(built.rootName, result, options.offline);
         break;
     }
     await emit(content, options.out);

@@ -551,6 +551,11 @@ describe("renderHtml", () => {
     expect(html).toContain("Diagnostics &amp; Honest Limits");
     expect(html).toContain("Reachability Proofs");
     expect(html).toContain("Change Impact");
+    expect(html).toContain('class="impact-card"');
+    expect(html).toContain("impact-status--removed");
+    expect(html).toContain("src/index.ts:7:12");
+    expect(html).toContain("src/a.ts:2:1");
+    expect(html).toContain("Impacted Call Sites");
     expect(html).toContain(
       "Generated locally by Zetilace Sieve · From First Logic to Infinite Scale.",
     );
@@ -615,6 +620,27 @@ describe("renderHtml", () => {
     expect(withExtras).toContain('<section class="report-section" id="impact">');
   });
 
+  it("renders classified change impact cards and zero-call-site messages", () => {
+    const report = makeReport();
+    report.impact?.push({
+      packageName: "ms",
+      fromVersion: "2.1.3",
+      toVersion: "3.0.0",
+      symbol: "format",
+      changeKind: "ADDED",
+      affectedUsages: [],
+    });
+    const html = renderHtml(report);
+
+    expect(html).toContain('<section class="report-section" id="impact">');
+    expect(html).toContain("impact-status--removed");
+    expect(html).toContain("impact-status--added");
+    expect(html).toContain("Affected call sites (2)");
+    expect(html).toContain("No affected call sites.");
+    expect(html).toContain("ms@2.1.3 → @3.0.0");
+    expect(html).not.toMatch(/box-shadow|text-shadow|drop-shadow|gradient|@import/i);
+  });
+
   it("HTML-escapes every dynamic field against XSS injection", () => {
     const report = makeReport();
     report.repository.rootName = '"><script>alert("root")</script>';
@@ -640,6 +666,11 @@ describe("renderHtml", () => {
     const impact = report.impact?.[0];
     if (impact !== undefined) {
       impact.symbol = "</td><script>alert('impact')</script>";
+      impact.packageName = "<svg onload=alert(3)>";
+      const firstUsage = impact.affectedUsages[0];
+      if (firstUsage !== undefined) {
+        firstUsage.file = '"><img src=x onerror=alert(3)>';
+      }
     }
 
     const html = renderHtml(report);
@@ -648,6 +679,9 @@ describe("renderHtml", () => {
     expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("<svg onload");
     expect(html).not.toContain("<iframe");
+    expect(html).not.toContain("<svg onload");
+    expect(html).toContain("&lt;svg onload=alert(3)&gt;");
+    expect(html).toContain("&lt;img src=x onerror=alert(3)&gt;");
     expect(html).not.toContain("<b>note</b>");
     expect(html).not.toContain("</span><script");
     expect(html.match(/<script\b/gi)).toHaveLength(1);
