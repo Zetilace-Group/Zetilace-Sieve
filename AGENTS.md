@@ -6,7 +6,7 @@ Tagline: *"From First Logic to Infinite Scale."*
 
 ## 1. Core Identity & Scope
 - **Product Name:** Zetilace Sieve (short name: `Sieve`)
-- **Repository:** `github.com/zetilace/sieve`
+- **Repository:** `github.com/Zetilace-Group/Zetilace-Sieve`
 - **Primary Package:** `@zetilace/sieve` (CLI binary: `zsieve`, alias: `sieve`)
 - **Optional Companion Package:** `@zetilace/sieve-mcp` (MCP server for AI coding agents)
 - **Target Ecosystem (v0.1–v1.0):** TypeScript & JavaScript ONLY — Node.js, React (Vite/SPA), Next.js (App & Pages Router), React Native & Expo, and npm/pnpm/yarn/bun monorepos.

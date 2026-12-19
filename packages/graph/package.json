@@ -1,8 +1,18 @@
 {
   "name": "@zetilace/sieve-graph",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Deterministic dependency graph engine for Zetilace Sieve \u2014 manifests, lockfiles, shortest paths, cycles, and duplicate detection.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
+  "author": "Zetilace Group",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zetilace-Group/Zetilace-Sieve.git",
+    "directory": "packages/graph"
+  },
+  "homepage": "https://github.com/Zetilace-Group/Zetilace-Sieve#readme",
+  "bugs": {
+    "url": "https://github.com/Zetilace-Group/Zetilace-Sieve/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.18.0"
@@ -23,6 +33,9 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",

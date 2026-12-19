@@ -1,9 +1,17 @@
 {
   "name": "zetilace-sieve-monorepo",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Deterministic, local-first software dependency intelligence for the TypeScript & JavaScript ecosystem.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zetilace-Group/Zetilace-Sieve.git"
+  },
+  "homepage": "https://github.com/Zetilace-Group/Zetilace-Sieve#readme",
+  "bugs": {
+    "url": "https://github.com/Zetilace-Group/Zetilace-Sieve/issues"
+  },
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {

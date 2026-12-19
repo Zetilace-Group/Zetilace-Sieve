@@ -11,7 +11,7 @@ Thank you for contributing to **Zetilace Sieve**. This project prioritizes deter
 ## Local Setup & Verification
 
 ```bash
-git clone https://github.com/zetilace/sieve.git
+git clone https://github.com/Zetilace-Group/Zetilace-Sieve.git
 cd sieve
 pnpm install --frozen-lockfile
 

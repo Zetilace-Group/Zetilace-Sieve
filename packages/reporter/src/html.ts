@@ -732,7 +732,7 @@ ${impactSection}
 </main>
 <footer class="footer">
   <p>Generated locally by Zetilace Sieve · From First Logic to Infinite Scale.</p>
-  <p class="mono">github.com/zetilace/sieve</p>
+  <p class="mono">github.com/Zetilace-Group/Zetilace-Sieve</p>
 </footer>
 </div>
 <script>${REPORT_SCRIPT}</script>

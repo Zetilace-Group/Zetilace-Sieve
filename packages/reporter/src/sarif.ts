@@ -55,7 +55,7 @@ interface SarifLog {
   }>;
 }
 
-const HELP_URI = "https://github.com/zetilace/sieve";
+const HELP_URI = "https://github.com/Zetilace-Group/Zetilace-Sieve";
 
 const RULES: SarifRule[] = [
   {
