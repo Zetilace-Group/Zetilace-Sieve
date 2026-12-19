@@ -31,6 +31,11 @@ export type AdapterSelection = AdapterId | "auto";
 export interface CollectAdapterPlanOptions {
   /** `"auto"` detects every applicable adapter; an id forces that adapter. */
   adapter?: AdapterSelection;
+  /**
+   * Known workspace paths. Nested `package.json` directories outside this set
+   * are skipped as foreign projects.
+   */
+  workspacePaths?: readonly string[];
 }
 
 export interface WorkspaceAdapterPlan {
@@ -96,11 +101,19 @@ export function primaryAdapterId(adapters: readonly AdapterId[]): AdapterId {
   return "node";
 }
 
-async function listWorkspaceFiles(rootDir: string, workspacePath: string): Promise<string[]> {
+async function listWorkspaceFiles(
+  rootDir: string,
+  workspacePath: string,
+  workspacePaths?: readonly string[],
+): Promise<string[]> {
   const rootAbs = path.resolve(rootDir);
   const startAbs = path.resolve(rootAbs, workspacePath === "." ? "" : workspacePath);
   const startRelative = workspacePath === "." ? "" : workspacePath.replaceAll("\\", "/");
   const ignored = new Set<string>(DEFAULT_IGNORED_DIRECTORIES);
+  const knownWorkspaces =
+    workspacePaths === undefined
+      ? undefined
+      : new Set(workspacePaths.map((entry) => entry.replace(/^\.\//, "")));
   const files: string[] = [];
 
   const walk = async (absoluteDir: string, relativeDir: string): Promise<void> => {
@@ -119,6 +132,16 @@ async function listWorkspaceFiles(rootDir: string, workspacePath: string): Promi
       if (entry.isDirectory()) {
         if (ignored.has(entry.name)) {
           continue;
+        }
+        if (knownWorkspaces !== undefined && !knownWorkspaces.has(relativePath)) {
+          try {
+            const marker = await fsp.stat(path.join(absoluteDir, entry.name, "package.json"));
+            if (marker.isFile()) {
+              continue;
+            }
+          } catch {
+            // No package.json marker: keep walking this directory.
+          }
         }
         await walk(path.join(absoluteDir, entry.name), relativePath);
         continue;
@@ -270,7 +293,7 @@ export async function collectWorkspaceAdapterPlan(
   options: CollectAdapterPlanOptions = {},
 ): Promise<WorkspaceAdapterPlan> {
   const rootAbs = path.resolve(rootDir);
-  const files = await listWorkspaceFiles(rootAbs, workspace.path);
+  const files = await listWorkspaceFiles(rootAbs, workspace.path, options.workspacePaths);
   const contents = await loadAdapterContents(rootAbs, files);
   const adapterWorkspace: AdapterWorkspace = {
     rootDir: rootAbs,

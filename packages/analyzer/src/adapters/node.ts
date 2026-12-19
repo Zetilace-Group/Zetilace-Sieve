@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { packageNameFromSpecifier } from "../specifier.js";
 import type {
   AdapterContext,
@@ -232,43 +234,52 @@ function rootConfigFiles(context: AdapterContext): string[] {
   });
 }
 
-function collectTsconfigUsages(
+function tsconfigExtendsList(data: Record<string, unknown>): string[] {
+  const extendsValue = data["extends"];
+  if (typeof extendsValue === "string") {
+    return [extendsValue];
+  }
+  if (Array.isArray(extendsValue)) {
+    return extendsValue.filter((entry): entry is string => typeof entry === "string");
+  }
+  return [];
+}
+
+interface ParsedTsconfigFile {
+  file: string;
+  text: string;
+  data: Record<string, unknown>;
+}
+
+async function collectTsconfigUsages(
   context: AdapterContext,
   declared: ReadonlySet<string>,
-): NonImportUsage[] {
+): Promise<NonImportUsage[]> {
   const configFiles = rootConfigFiles(context).sort();
   const configFile =
     configFiles.find((file) => basename(file) === "tsconfig.json") ?? configFiles[0];
   if (configFile === undefined) {
     return [];
   }
-  const text = context.contents.get(configFile);
-  if (text === undefined) {
-    return [];
-  }
-  let data: unknown;
-  try {
-    data = parseJsonc(text);
-  } catch {
-    return [];
-  }
-  if (!isRecord(data)) {
+  const rootText = context.contents.get(configFile);
+  if (rootText === undefined) {
     return [];
   }
 
   const usages: NonImportUsage[] = [];
   const add = (
+    owner: Pick<ParsedTsconfigFile, "file" | "text">,
     packageName: string,
     specifier: string,
     needle: string,
     importKind: NonImportUsage["importKind"],
     note: string,
   ): void => {
-    const location = locateStringValue(text, needle);
+    const location = locateStringValue(owner.text, needle);
     usages.push({
       packageName,
       specifier,
-      file: configFile,
+      file: owner.file,
       line: location.line,
       column: location.column,
       importKind,
@@ -279,43 +290,95 @@ function collectTsconfigUsages(
     });
   };
 
-  const extendsValue = data["extends"];
-  const extendsList =
-    typeof extendsValue === "string"
-      ? [extendsValue]
-      : Array.isArray(extendsValue)
-        ? extendsValue.filter((entry): entry is string => typeof entry === "string")
-        : [];
-  for (const specifier of extendsList) {
-    const packageName = packageNameFromSpecifier(specifier);
-    if (packageName !== undefined && declared.has(packageName)) {
-      add(packageName, specifier, specifier, "config-plugin", "TypeScript extends");
+  // Follow local `extends` chains so compilerOptions such as `types` declared
+  // in a shared base config (for example the repository's tsconfig.base.json)
+  // are attributed to the workspace. Child options override inherited ones.
+  const chain: ParsedTsconfigFile[] = [];
+  const visited = new Set<string>();
+  const pending: Array<{ file: string; text: string }> = [{ file: configFile, text: rootText }];
+  while (pending.length > 0 && chain.length < 32) {
+    const current = pending.shift();
+    if (current === undefined || visited.has(current.file)) {
+      continue;
+    }
+    visited.add(current.file);
+    let data: unknown;
+    try {
+      data = parseJsonc(current.text);
+    } catch {
+      continue;
+    }
+    if (!isRecord(data)) {
+      continue;
+    }
+    const entry: ParsedTsconfigFile = { file: current.file, text: current.text, data };
+    chain.push(entry);
+
+    for (const specifier of tsconfigExtendsList(data)) {
+      if (specifier.startsWith(".")) {
+        const base = path.posix.normalize(
+          path.posix.join(path.posix.dirname(current.file), specifier),
+        );
+        const candidates = base.endsWith(".json") ? [base] : [base, `${base}.json`];
+        for (const candidate of candidates) {
+          if (visited.has(candidate)) {
+            continue;
+          }
+          const text = context.contents.get(candidate) ?? (await context.readFile(candidate));
+          if (text !== undefined) {
+            pending.push({ file: candidate, text });
+            break;
+          }
+        }
+        continue;
+      }
+      const packageName = packageNameFromSpecifier(specifier);
+      if (packageName !== undefined && declared.has(packageName)) {
+        add(entry, packageName, specifier, specifier, "config-plugin", "TypeScript extends");
+      }
     }
   }
 
-  const compilerOptions = data["compilerOptions"];
-  if (isRecord(compilerOptions)) {
-    const typesValue = compilerOptions["types"];
-    if (Array.isArray(typesValue)) {
-      for (const typeName of typesValue) {
+  const typesOwner = chain.find((entry) => {
+    const options = entry.data["compilerOptions"];
+    return isRecord(options) && Array.isArray(options["types"]);
+  });
+  if (typesOwner !== undefined) {
+    const options = typesOwner.data["compilerOptions"];
+    if (isRecord(options) && Array.isArray(options["types"])) {
+      for (const typeName of options["types"]) {
         if (typeof typeName !== "string") {
           continue;
         }
         const packageName = typePackageName(typeName, declared);
         if (packageName !== undefined) {
-          add(packageName, packageName, typeName, "type-only", "TypeScript compiler types");
+          add(
+            typesOwner,
+            packageName,
+            packageName,
+            typeName,
+            "type-only",
+            "TypeScript compiler types",
+          );
         }
       }
     }
-    const pluginsValue = compilerOptions["plugins"];
-    if (Array.isArray(pluginsValue)) {
-      for (const plugin of pluginsValue) {
+  }
+
+  const pluginsOwner = chain.find((entry) => {
+    const options = entry.data["compilerOptions"];
+    return isRecord(options) && Array.isArray(options["plugins"]);
+  });
+  if (pluginsOwner !== undefined) {
+    const options = pluginsOwner.data["compilerOptions"];
+    if (isRecord(options) && Array.isArray(options["plugins"])) {
+      for (const plugin of options["plugins"]) {
         if (!isRecord(plugin)) {
           continue;
         }
         const name = plugin["name"];
         if (typeof name === "string" && declared.has(name)) {
-          add(name, name, name, "config-plugin", "TypeScript compiler plugin");
+          add(pluginsOwner, name, name, name, "config-plugin", "TypeScript compiler plugin");
         }
       }
     }
@@ -452,7 +515,7 @@ export const nodeAdapter: FrameworkAdapter = {
     if (packageJson !== undefined) {
       usages.push(...collectScriptUsages(context, packageJson, declared));
     }
-    usages.push(...collectTsconfigUsages(context, declared));
+    usages.push(...(await collectTsconfigUsages(context, declared)));
     usages.push(...collectConfigPresenceUsages(context, declared));
     return sortNonImportUsages(dedupeNonImportUsages(usages));
   },

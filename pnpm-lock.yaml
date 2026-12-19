@@ -191,9 +191,6 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
-      tsup:
-        specifier: 9.0.0
-        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -218,6 +215,13 @@ importers:
       oxc-resolver:
         specifier: 11.25.0
         version: 11.25.0
+    devDependencies:
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/cli:
     dependencies:
@@ -230,18 +234,48 @@ importers:
       '@zetilace/sieve-reporter':
         specifier: workspace:*
         version: link:../reporter
+      citty:
+        specifier: 0.2.2
+        version: 0.2.2
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
+    devDependencies:
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/graph:
     dependencies:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+    devDependencies:
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/reporter:
     dependencies:
       '@zetilace/sieve-graph':
         specifier: workspace:*
         version: link:../graph
+      picocolors:
+        specifier: 1.1.1
+        version: 1.1.1
+    devDependencies:
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
 packages:
 
@@ -1050,6 +1084,9 @@ packages:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
     engines: {node: '>= 20.19.0'}
 
+  citty@0.2.2:
+    resolution: {integrity: sha512-+6vJA3L98yv+IdfKGZHBNiGW5KHn22e/JwID0Strsz8h4S/csAu/OuICwxrg44k5MRiZHWIo8XXuJgQTriRP4w==}
+
   commander@4.1.1:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
     engines: {node: '>= 6'}
@@ -1351,6 +1388,14 @@ packages:
 
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
+
+  valibot@1.6.0:
+    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
+    peerDependencies:
+      typescript: '>=5'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   vite@8.4.4:
     resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
@@ -1911,6 +1956,8 @@ snapshots:
     dependencies:
       readdirp: 5.1.1
 
+  citty@0.2.2: {}
+
   commander@4.1.1: {}
 
   confbox@0.1.8: {}
@@ -2256,6 +2303,10 @@ snapshots:
   ufo@1.6.4: {}
 
   undici-types@8.9.0: {}
+
+  valibot@1.6.0(typescript@6.0.3):
+    optionalDependencies:
+      typescript: 6.0.3
 
   vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1):
     dependencies:

@@ -115,12 +115,45 @@ function hasFlowPragma(sourceText: string): boolean {
   return /@flow\b/.test(sourceText);
 }
 
+/**
+ * Collects local bindings created from `createRequire(...)` so calls like
+ * `const load = createRequire(import.meta.url); load("pkg")` are recognized
+ * as CommonJS requires instead of being invisible to static analysis.
+ */
+function collectRequireAliases(program: ReturnType<typeof parseSync>["program"]): Set<string> {
+  const aliases = new Set<string>();
+  const visitor = new Visitor({
+    VariableDeclarator(node) {
+      if (node.id.type !== "Identifier") {
+        return;
+      }
+      const init = node.init;
+      if (init === null || init === undefined || init.type !== "CallExpression") {
+        return;
+      }
+      const callee = init.callee;
+      let calleeName: string | undefined;
+      if (callee.type === "Identifier") {
+        calleeName = callee.name;
+      } else if (callee.type === "MemberExpression" && callee.property.type === "Identifier") {
+        calleeName = callee.property.name;
+      }
+      if (calleeName === "createRequire") {
+        aliases.add(node.id.name);
+      }
+    },
+  });
+  visitor.visit(program);
+  return aliases;
+}
+
 function oxcExtraction(
   parsed: ReturnType<typeof parseSync>,
   sourceText: string,
   filename: string,
 ): ExtractionResult {
   const lineIndex = createLineIndex(sourceText);
+  const requireAliases = collectRequireAliases(parsed.program);
   const references = new Map<string, ExtractedReference>();
   const diagnostics: DiagnosticRecord[] = [];
   let firstJsxOffset: number | undefined;
@@ -201,7 +234,10 @@ function oxcExtraction(
   const visitor = new Visitor({
     CallExpression(node) {
       const calleeName = identifierName(node.callee);
-      if (calleeName === "require") {
+      if (
+        calleeName === "require" ||
+        (calleeName !== undefined && requireAliases.has(calleeName))
+      ) {
         const specifier = staticStringValue(node.arguments[0]);
         if (specifier !== undefined) {
           addReference(specifier, "cjs-require", node.start);

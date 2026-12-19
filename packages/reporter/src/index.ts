@@ -1,7 +1,8 @@
 /**
- * `@zetilace/sieve-reporter` — canonical JSON, SARIF, and standalone offline
- * editorial HTML output. Implementation lands in Phase 5.
+ * `@zetilace/sieve-reporter` — canonical JSON, SARIF 2.1.0, standalone offline
+ * editorial HTML, and calm terminal formatting for Zetilace Sieve reports.
  */
+
 export type {
   ChangeImpactRecord,
   DiagnosticRecord,
@@ -11,3 +12,10 @@ export type {
   SieveReport,
   SieveSummary,
 } from "@zetilace/sieve-graph";
+export type { HtmlRenderOptions } from "./html.js";
+export { escapeHtml, renderHtml } from "./html.js";
+export type { JsonRenderOptions } from "./json.js";
+export { renderJson } from "./json.js";
+export { renderSarif } from "./sarif.js";
+export type { TerminalRenderOptions } from "./terminal.js";
+export { renderTerminal } from "./terminal.js";

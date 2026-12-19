@@ -44,6 +44,13 @@ export interface ScanOptions {
   extraIgnoredDirectories?: readonly string[];
   /** Honor `.gitignore` files in the repository (default `true`). */
   followGitignore?: boolean;
+  /**
+   * Known workspace paths (POSIX, relative to `rootDir`). When provided,
+   * nested directories containing their own `package.json` that are not
+   * listed here are treated as foreign projects (for example fixture
+   * repositories) and skipped entirely.
+   */
+  workspacePaths?: readonly string[];
 }
 
 export interface ScanResult {
@@ -196,6 +203,10 @@ export async function collectSourceFiles(
   ]);
   const maxFileSizeBytes = options.maxFileSizeBytes ?? MAX_SOURCE_FILE_BYTES;
   const followGitignore = options.followGitignore !== false;
+  const workspacePaths =
+    options.workspacePaths === undefined
+      ? undefined
+      : new Set(options.workspacePaths.map((entry) => entry.replace(/^\.\//, "")));
 
   const files: SourceFile[] = [];
   const diagnostics: DiagnosticRecord[] = [];
@@ -234,6 +245,16 @@ export async function collectSourceFiles(
         }
         if (isIgnored(rules, relativePath, true)) {
           continue;
+        }
+        if (workspacePaths !== undefined && !workspacePaths.has(relativePath)) {
+          try {
+            const marker = await fsp.stat(path.join(absoluteDir, entry.name, "package.json"));
+            if (marker.isFile()) {
+              continue;
+            }
+          } catch {
+            // No package.json marker: keep walking this directory.
+          }
         }
         await walk(path.join(absoluteDir, entry.name), relativePath, rules);
         continue;

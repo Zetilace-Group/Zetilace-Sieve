@@ -61,6 +61,13 @@ export const DEFAULT_RESOLVER_MAIN_FIELDS = ["module", "main"] as const;
 
 export const DEFAULT_RESOLVER_CONDITION_NAMES = ["import", "require", "node", "default"] as const;
 
+const DEFAULT_RESOLVER_EXTENSION_ALIAS: Readonly<Record<string, string[]>> = {
+  ".js": [".ts", ".tsx", ".d.ts", ".js", ".jsx"],
+  ".jsx": [".tsx", ".jsx"],
+  ".mjs": [".mts", ".mjs"],
+  ".cjs": [".cts", ".cjs"],
+};
+
 type OxcResolverModule = typeof import("oxc-resolver");
 
 let cachedResolverModule: OxcResolverModule | undefined;
@@ -68,7 +75,42 @@ let cachedResolverModule: OxcResolverModule | undefined;
 function loadResolverModule(): OxcResolverModule {
   if (cachedResolverModule === undefined) {
     const nodeRequire = createRequire(import.meta.url);
-    cachedResolverModule = nodeRequire("oxc-resolver") as OxcResolverModule;
+    // Node prints an ExperimentalWarning when the WASI fallback binding loads.
+    // It is a platform detail on Termux/Android, not a CLI concern, so filter
+    // only that exact warning while the resolver initializes.
+    const originalEmitWarning = process.emitWarning;
+    process.emitWarning = ((warning: string | Error, ...args: unknown[]) => {
+      const message = typeof warning === "string" ? warning : warning.message;
+      if (message.startsWith("WASI is an experimental feature")) {
+        return;
+      }
+      Reflect.apply(originalEmitWarning, process, [warning, ...args]);
+    }) as typeof process.emitWarning;
+    try {
+      try {
+        cachedResolverModule = nodeRequire("oxc-resolver") as OxcResolverModule;
+      } catch (primaryError) {
+        // Platforms where the native addon is unavailable (for example Termux
+        // ARM64) skip oxc-resolver's optional WASI package during install. The
+        // explicit dependency below guarantees the fallback can still load.
+        try {
+          const wasmBinding = nodeRequire("@oxc-resolver/binding-wasm32-wasi") as unknown;
+          if (
+            typeof wasmBinding !== "object" ||
+            wasmBinding === null ||
+            !("ResolverFactory" in wasmBinding) ||
+            typeof wasmBinding.ResolverFactory !== "function"
+          ) {
+            throw primaryError;
+          }
+          cachedResolverModule = wasmBinding as OxcResolverModule;
+        } catch {
+          throw primaryError;
+        }
+      }
+    } finally {
+      process.emitWarning = originalEmitWarning;
+    }
   }
   return cachedResolverModule;
 }
@@ -108,6 +150,7 @@ export function createModuleResolver(options: ModuleResolverOptions): ModuleReso
   const overrides = options.overrides ?? {};
   const resolverOptions: NapiResolveOptions = {
     tsconfig: "auto",
+    extensionAlias: { ...DEFAULT_RESOLVER_EXTENSION_ALIAS },
     extensions: [...(overrides.extensions ?? DEFAULT_RESOLVER_EXTENSIONS)],
     mainFields: [...(overrides.mainFields ?? DEFAULT_RESOLVER_MAIN_FIELDS)],
     conditionNames: [...(overrides.conditionNames ?? DEFAULT_RESOLVER_CONDITION_NAMES)],

@@ -1,4 +1,4 @@
-import { parse as parseYaml } from "yaml";
+import { parseAllDocuments } from "yaml";
 
 import { GraphInputError } from "../errors.js";
 import type { DependencySection, DiagnosticRecord } from "../schema/core.js";
@@ -51,20 +51,64 @@ function versionString(value: unknown): string | undefined {
   return undefined;
 }
 
-export function parsePnpmLockfile(text: string, ctx: LockfileParseContext): ParsedLockfile {
-  let raw: unknown;
+const MERGED_MAP_FIELDS = ["importers", "packages", "snapshots"] as const;
+
+/**
+ * Reads every YAML document in a pnpm lockfile. pnpm may write auxiliary
+ * documents (for example package-manager dependency locks) before the main
+ * workspace lockfile, so fields are merged deterministically: scalar fields use
+ * the last document that defines them, while importer/package/snapshot maps are
+ * combined with later documents taking precedence on duplicate keys.
+ */
+function parsePnpmDocuments(text: string): Record<string, unknown> {
+  let documents: unknown[];
   try {
-    raw = parseYaml(text);
+    documents = parseAllDocuments(text).map((document) => document.toJS());
   } catch (error) {
     throw new GraphInputError("INVALID_LOCKFILE", `Invalid pnpm-lock.yaml: ${errorMessage(error)}`);
   }
-  if (!isRecord(raw)) {
+  const records = documents.filter((document): document is Record<string, unknown> =>
+    isRecord(document),
+  );
+  if (records.length === 0) {
     throw new GraphInputError(
       "INVALID_LOCKFILE",
       "Invalid pnpm-lock.yaml: expected a YAML mapping.",
     );
   }
 
+  const merged: Record<string, unknown> = {};
+  for (const record of records) {
+    for (const [key, value] of Object.entries(record)) {
+      if (!MERGED_MAP_FIELDS.includes(key as (typeof MERGED_MAP_FIELDS)[number])) {
+        merged[key] = value;
+      }
+    }
+  }
+
+  for (const field of MERGED_MAP_FIELDS) {
+    const combined = new Map<string, unknown>();
+    for (const record of records) {
+      const value = readField(record, field);
+      if (!isRecord(value)) {
+        continue;
+      }
+      for (const key of Object.keys(value)) {
+        combined.set(key, value[key]);
+      }
+    }
+    if (combined.size > 0) {
+      merged[field] = Object.fromEntries(
+        [...combined.entries()].sort(([a], [b]) => compareText(a, b)),
+      );
+    }
+  }
+
+  return merged;
+}
+
+export function parsePnpmLockfile(text: string, ctx: LockfileParseContext): ParsedLockfile {
+  const raw = parsePnpmDocuments(text);
   const diagnostics: DiagnosticRecord[] = [];
   const rawVersion = readField(raw, "lockfileVersion");
   const major = Number(String(rawVersion ?? "").split(".")[0]);

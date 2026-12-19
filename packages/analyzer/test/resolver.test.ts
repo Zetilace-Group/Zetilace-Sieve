@@ -168,4 +168,23 @@ describe("createModuleResolver", () => {
       });
     });
   });
+
+  it("maps TypeScript NodeNext .js specifiers to .ts sources", async () => {
+    await withTempRepo(async ({ dir, write }) => {
+      await write("package.json", JSON.stringify({ name: "ext-alias-probe", type: "module" }));
+      await write("src/mod.ts", "export const value = 1;\n");
+      await write("src/app.ts", 'import { value } from "./mod.js";\n');
+      const resolver = createModuleResolver({ rootDir: dir, workspaces: [] });
+
+      expect(resolver.resolve("src/app.ts", "./mod.js")).toEqual({
+        specifier: "./mod.js",
+        kind: "local",
+        resolvedPath: "src/mod.ts",
+      });
+      expect(resolver.resolve("src/app.ts", "./missing.js")).toEqual({
+        specifier: "./missing.js",
+        kind: "unresolved",
+      });
+    });
+  });
 });

@@ -662,4 +662,39 @@ describe("analyzeUsage on a synthetic repository", () => {
       expect(overriddenUsed.evidence[0]?.adapter).toBe("next");
     });
   });
+
+  it("excludes nested foreign projects that are not workspaces", async () => {
+    await withTempRepo(async ({ dir, write }) => {
+      await write(
+        "package.json",
+        JSON.stringify({ name: "foreign-project-probe", type: "module" }),
+      );
+      await write("src/index.ts", "export const root = 1;\n");
+      await write(
+        "fixtures/demo/package.json",
+        JSON.stringify({ name: "demo-fixture", dependencies: { react: "^19.0.0" } }),
+      );
+      await write(
+        "fixtures/demo/src/App.tsx",
+        'import react from "react";\nexport const x = <div>{String(react)}</div>;\n',
+      );
+      await write("fixtures/demo/index.html", '<script src="./src/main.tsx"></script>\n');
+
+      const { graph } = buildDependencyGraph(dir);
+      expect(graph.workspaces.map((workspace) => workspace.name)).toEqual([
+        "foreign-project-probe",
+      ]);
+      const analysis = await analyzeUsage(dir, graph);
+      expect(analysis.usage).toEqual([]);
+      expect(analysis.diagnostics).toEqual([]);
+      expect(analysis.adapters).toEqual([
+        {
+          workspace: "foreign-project-probe",
+          path: ".",
+          adapters: ["node"],
+          entryPoints: ["src/index.ts"],
+        },
+      ]);
+    });
+  });
 });
