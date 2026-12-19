@@ -2,7 +2,7 @@
 /**
  * `@zetilace/sieve` CLI entrypoint (`zsieve`, alias `sieve`).
  *
- * Commands: `scan`, `trace`, `unused`, `report`.
+ * Commands: `scan`, `trace`, `unused`, `report`, `intel sync`, `intel status`.
  * Exit codes: `0` clean/passed, `1` policy threshold triggered,
  * `2` input/configuration error, `3` unexpected internal error.
  */
@@ -11,9 +11,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { GraphInputError, SCHEMA_VERSION } from "@zetilace/sieve-graph";
+import { IntelInputError } from "@zetilace/sieve-intel";
 import { type ArgsDef, type CommandDef, defineCommand, renderUsage, runCommand } from "citty";
 
 import {
+  intelCommand,
+  intelStatusArgs,
+  intelStatusCommand,
+  intelSyncArgs,
+  intelSyncCommand,
   reportArgs,
   reportCommand,
   scanArgs,
@@ -42,6 +48,7 @@ export const rootCommand = defineCommand({
     trace: traceCommand,
     unused: unusedCommand,
     report: reportCommand,
+    intel: intelCommand,
   },
 });
 
@@ -123,6 +130,42 @@ async function dispatch(rawArgs: readonly string[]): Promise<number> {
       const { result } = await runCommand(reportCommand, { rawArgs: rest });
       return typeof result === "number" ? result : 0;
     }
+    case "intel": {
+      const [subcommand, ...subRest] = rest;
+      if (
+        subcommand === undefined ||
+        subcommand === "--help" ||
+        subcommand === "-h" ||
+        subcommand === "help"
+      ) {
+        await printUsage(intelCommand, rootCommand);
+        return 0;
+      }
+      if (subcommand === "sync") {
+        if (hasHelpFlag(subRest)) {
+          await printUsage(intelSyncCommand, intelCommand);
+          return 0;
+        }
+        parseStrictArgs(intelSyncArgs, subRest, "intel sync", {
+          maxPositionals: 0,
+          requiredFlags: ["from"],
+        });
+        const { result } = await runCommand(intelSyncCommand, { rawArgs: subRest });
+        return typeof result === "number" ? result : 0;
+      }
+      if (subcommand === "status") {
+        if (hasHelpFlag(subRest)) {
+          await printUsage(intelStatusCommand, intelCommand);
+          return 0;
+        }
+        parseStrictArgs(intelStatusArgs, subRest, "intel status", { maxPositionals: 0 });
+        const { result } = await runCommand(intelStatusCommand, { rawArgs: subRest });
+        return typeof result === "number" ? result : 0;
+      }
+      throw new CliInputError(
+        `Unknown intel subcommand: ${subcommand}. Run \`zsieve intel --help\` for usage.`,
+      );
+    }
     default:
       throw new CliInputError(`Unknown command: ${first}. Run \`zsieve --help\` for usage.`);
   }
@@ -133,7 +176,12 @@ export async function main(rawArgs: readonly string[] = process.argv.slice(2)): 
   try {
     return await dispatch(rawArgs);
   } catch (error) {
-    if (error instanceof CliInputError || error instanceof GraphInputError || isCittyError(error)) {
+    if (
+      error instanceof CliInputError ||
+      error instanceof GraphInputError ||
+      error instanceof IntelInputError ||
+      isCittyError(error)
+    ) {
       process.stderr.write(`Error: ${errorMessage(error)}\n`);
       return 2;
     }

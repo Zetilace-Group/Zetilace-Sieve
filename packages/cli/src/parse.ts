@@ -30,6 +30,8 @@ export interface StrictParseRequirements {
   maxPositionals?: number;
   /** Minimum number of positional arguments required (default 0). */
   minPositionals?: number;
+  /** Long flag names (without `--`) that must be provided. */
+  requiredFlags?: readonly string[];
 }
 
 /**
@@ -43,6 +45,7 @@ export function parseStrictArgs<const T extends ArgsDef>(
   requirements: StrictParseRequirements = {},
 ): ReturnType<typeof parseArgs<T>> {
   const known = knownFlagNames(argsDef);
+  const seenFlags = new Set<string>();
   let positionals = 0;
   let afterDoubleDash = false;
   let expectingValue = false;
@@ -74,6 +77,9 @@ export function parseStrictArgs<const T extends ArgsDef>(
       if (!known.has(lookup)) {
         throw new CliInputError(`Unknown option for ${commandName}: --${name}`);
       }
+      if (negated === undefined) {
+        seenFlags.add(lookup);
+      }
       if (equalsIndex === -1 && negated === undefined && isValueFlag(name, argsDef)) {
         expectingValue = true;
         previousValueFlag = `--${name}`;
@@ -88,6 +94,11 @@ export function parseStrictArgs<const T extends ArgsDef>(
 
   if (expectingValue) {
     throw new CliInputError(`Missing value for option ${previousValueFlag} (${commandName}).`);
+  }
+  for (const required of requirements.requiredFlags ?? []) {
+    if (!seenFlags.has(required)) {
+      throw new CliInputError(`Missing required option --${required} for ${commandName}.`);
+    }
   }
   if (requirements.minPositionals !== undefined && positionals < requirements.minPositionals) {
     throw new CliInputError(`Missing required argument for ${commandName}.`);

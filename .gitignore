@@ -13,6 +13,7 @@ coverage/
 # Local caches
 .turbo/
 .cache/
+.sieve/
 *.local.db
 *.sqlite
 *.sqlite3

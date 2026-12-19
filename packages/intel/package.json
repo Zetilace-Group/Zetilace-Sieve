@@ -1,0 +1,36 @@
+{
+  "name": "@zetilace/sieve-intel",
+  "version": "0.1.0",
+  "description": "Offline OSV advisory cache and package metadata intelligence for Zetilace Sieve.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@zetilace/sieve-graph": "workspace:*",
+    "semver": "7.8.6"
+  },
+  "devDependencies": {
+    "@types/semver": "7.8.0",
+    "tsup": "9.0.0",
+    "vitest": "5.1.2"
+  }
+}

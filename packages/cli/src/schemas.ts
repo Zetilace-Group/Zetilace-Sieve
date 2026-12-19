@@ -54,10 +54,23 @@ export const reportOptionsSchema = v.object({
   offline: v.boolean(),
 });
 
+export const intelSyncOptionsSchema = v.object({
+  from: nonEmptyString,
+  cacheDir: nonEmptyString,
+  format: v.picklist(["text", "json"]),
+});
+
+export const intelStatusOptionsSchema = v.object({
+  cacheDir: nonEmptyString,
+  format: v.picklist(["text", "json"]),
+});
+
 export type ScanCliOptions = v.InferOutput<typeof scanOptionsSchema>;
 export type TraceCliOptions = v.InferOutput<typeof traceOptionsSchema>;
 export type UnusedCliOptions = v.InferOutput<typeof unusedOptionsSchema>;
 export type ReportCliOptions = v.InferOutput<typeof reportOptionsSchema>;
+export type IntelSyncCliOptions = v.InferOutput<typeof intelSyncOptionsSchema>;
+export type IntelStatusCliOptions = v.InferOutput<typeof intelStatusOptionsSchema>;
 
 export function validateOptions<TOut>(
   schema: v.GenericSchema<unknown, TOut>,

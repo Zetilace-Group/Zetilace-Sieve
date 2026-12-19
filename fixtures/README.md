@@ -1,6 +1,6 @@
 # Test Fixtures — Zetilace Sieve
 
-This directory contains minimal, self-contained, deterministic repositories used to verify `@zetilace/sieve-graph`, `@zetilace/sieve-analyzer`, `@zetilace/sieve-reporter`, and CLI end-to-end tests.
+This directory contains minimal, self-contained, deterministic repositories used to verify `@zetilace/sieve-graph`, `@zetilace/sieve-analyzer`, `@zetilace/sieve-intel`, `@zetilace/sieve-reporter`, and CLI end-to-end tests.
 
 **Important:** Never run `npm install` or `pnpm install` inside fixture folders. No `node_modules/` should ever exist here; lockfiles are hand-crafted to mirror real registry formats so tests stay fast, offline, and deterministic.
 
@@ -14,11 +14,16 @@ This directory contains minimal, self-contained, deterministic repositories used
 | `expo-rn/` | `bun.lock` (text JSONC) | `node`, `expo` | Platform extensions (`.ios.ts`, `.android.ts`, `.native.ts`), `app.json` config plugins, `babel.config.js` presets/plugins, `metro.config.js`, and a legacy `/* @flow */` `.js` file exercising the `@babel/parser` fallback |
 | `pnpm-monorepo/` | `pnpm-lock.yaml` | `node` (+ workspace) | `pnpm-workspace.yaml` discovery (`apps/web`, `packages/shared`), `workspace:*` exclusion as `INTERNAL_WORKSPACE`, cross-package imports, and duplicate external versions across workspaces |
 
+## v0.2 Intelligence Fixture (Phase 7)
+
+| Fixture | Format | What It Verifies |
+| :--- | :--- | :--- |
+| `osv-sample/` | Sanitized OSV JSON array + single-advisory JSON + package metadata JSON | Deterministic offline SQLite sync, npm-only filtering, semver `introduced`/`fixed`/`last_affected` boundaries, explicit version lists, duplicate-version matching (`debug`/`ms`), symbols/imports/severity extraction, and package metadata `license`/`deprecated` snapshots |
+
 ## Planned Fixtures (v0.2–v0.3)
 
 | Fixture | Milestone | Purpose |
 | :--- | :---: | :--- |
-| `osv-sample/` | Phase 7 | Small sanitized OSV JSON advisory set for deterministic offline SQLite sync and semver range matching |
 | `reachability-app/` | Phase 8 | Minimal TS/Next.js app containing 1 `REACHABLE` call, 1 `UNREACHABLE` advisory, 1 server-only advisory isolated from client code, and 1 dynamic call downgraded to `INDETERMINATE` |
 | `impact-dts/` | Phase 9 | Paired `.d.ts` package snapshots (`from/` vs `to/`) testing `REMOVED`, `SIGNATURE_CHANGED`, `TYPE_INCOMPATIBLE`, `ADDED`, and a breaking change with 0 impacted call sites |
 
@@ -38,3 +43,10 @@ This directory contains minimal, self-contained, deterministic repositories used
 - **`expo-rn/bun.lock`:** Bun text lockfile (JSONC with a header `//` comment and trailing commas; `lockfileVersion: 2`, `configVersion: 1`), mirroring Bun 1.4 output.
 - **`expo-rn/src/legacy-flow.js`:** intentionally uses Flow exact-object syntax (`{| ... |}`) so `oxc-parser` rejects it and the `@babel/parser` Flow fallback is exercised. It is the only fixture source file that fails plain JS/TS parsing by design.
 - **Excluded from root checks:** `fixtures/` is outside root `tsconfig.json` includes, Biome `files.includes`, Vitest's include globs, and package builds. Validate changes with ad-hoc parsers (JSON/JSONC, YAML, esbuild) rather than the root pipeline.
+
+## Format Notes (Phase 7)
+
+- **`osv-sample/advisories.json`:** OSV `schema_version: "1.6.0"` array with four npm advisories (`lodash`, `debug`, `ms`, `finalhandler`) and one PyPI advisory that the npm-only importer must skip. Severity values and CVSS strings are sanitized placeholders.
+- **`osv-sample/extra-advisory.json`:** Single OSV advisory object for `es5-ext`, verifying single-object files and fixed-boundary exclusion for fixture version `0.10.64`.
+- **`osv-sample/packages.json`:** Package metadata snapshot records (`license`, `deprecated` string/boolean markers, optional `version`, `modifiedAt`) with one non-npm record that must be skipped.
+- **`osv-sample` expectations:** 3 files scanned → 5 stored advisories (5 npm affected entries), 3 package metadata rows, 1 skipped advisory, 1 skipped package metadata entry. Cached `source` paths are relative to the snapshot root.

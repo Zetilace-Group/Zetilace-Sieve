@@ -231,6 +231,9 @@ importers:
       '@zetilace/sieve-graph':
         specifier: workspace:*
         version: link:../graph
+      '@zetilace/sieve-intel':
+        specifier: workspace:*
+        version: link:../intel
       '@zetilace/sieve-reporter':
         specifier: workspace:*
         version: link:../reporter
@@ -254,6 +257,25 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
+      tsup:
+        specifier: 9.0.0
+        version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+
+  packages/intel:
+    dependencies:
+      '@zetilace/sieve-graph':
+        specifier: workspace:*
+        version: link:../graph
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
+    devDependencies:
+      '@types/semver':
+        specifier: 7.8.0
+        version: 7.8.0
       tsup:
         specifier: 9.0.0
         version: 9.0.0(postcss@8.5.35)(typescript@6.0.3)(yaml@2.9.1)
@@ -1040,6 +1062,9 @@ packages:
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
 
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
+
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
     peerDependencies:
@@ -1316,6 +1341,11 @@ packages:
   rollup@4.71.1:
     resolution: {integrity: sha512-5Wu/klxqKQmw8Nm0fihfD8bLQjvHMxaqp1sfJlfWg1mMkKpHcvxeBte2r3Jl1H9Dedm+BheVRtF6Arfsy0+0AQ==}
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
+    hasBin: true
+
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
+    engines: {node: '>=10'}
     hasBin: true
 
   source-map-js@1.3.0:
@@ -1926,6 +1956,8 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/semver@7.8.0': {}
+
   '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
@@ -2233,6 +2265,8 @@ snapshots:
       '@rollup/rollup-win32-x64-gnu': 4.71.1
       '@rollup/rollup-win32-x64-msvc': 4.71.1
       fsevents: 2.3.3
+
+  semver@7.8.6: {}
 
   source-map-js@1.3.0: {}
 

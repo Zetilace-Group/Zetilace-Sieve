@@ -306,6 +306,36 @@ describe("node adapter non-import usages", () => {
       expect(summaries).toContain("tsconfig.json:typescript:config-plugin:ADAPTER");
     });
   });
+
+  it("attributes tsconfig types entries to declared @types packages over runtime packages", async () => {
+    await withTempRepo(async ({ dir, write }) => {
+      await write(
+        "package.json",
+        JSON.stringify({
+          name: "tsconfig-types-probe",
+          dependencies: { semver: "^7.8.6" },
+          devDependencies: {
+            "@types/semver": "^7.8.0",
+            typescript: "^6.0.3",
+          },
+        }),
+      );
+      await write(
+        "tsconfig.json",
+        JSON.stringify({ compilerOptions: { types: ["node", "semver"] } }, null, 2),
+      );
+
+      const { graph } = buildDependencyGraph(dir);
+      const plan = await collectWorkspaceAdapterPlan(dir, firstWorkspace(graph), {
+        adapter: "node",
+      });
+      const summaries = plan.nonImportUsages.map(
+        (usage) => `${usage.file}:${usage.specifier}:${usage.importKind}:${usage.proof}`,
+      );
+      expect(summaries).toContain("tsconfig.json:@types/semver:type-only:ADAPTER");
+      expect(summaries.some((summary) => summary.includes("tsconfig.json:semver:"))).toBe(false);
+    });
+  });
 });
 
 describe("next adapter config and boundaries", () => {
