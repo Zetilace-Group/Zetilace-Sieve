@@ -14,6 +14,7 @@ export default defineConfig({
       "@zetilace/sieve-reachability": fromRoot("./packages/reachability/src/index.ts"),
       "@zetilace/sieve-impact": fromRoot("./packages/impact/src/index.ts"),
       "@zetilace/sieve-reporter": fromRoot("./packages/reporter/src/index.ts"),
+      "@zetilace/sieve-mcp": fromRoot("./packages/mcp/src/index.ts"),
     },
   },
   test: {

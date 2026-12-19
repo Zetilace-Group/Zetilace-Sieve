@@ -1,19 +1,20 @@
 # Zetilace Sieve
 
 > **From declared packages to proven reachability.**  
-> Deterministic, local-first software dependency intelligence for the TypeScript & JavaScript ecosystem — built by **Zetilace** (*Labs × Systems*).
+> Deterministic, local-first software dependency intelligence for the TypeScript & JavaScript ecosystem — built by **Zetilace** (*Labs × Systems*). *From First Logic to Infinite Scale.*
 
-[![Status: Pre-v0.1 Blueprint](https://img.shields.io/badge/status-pre--v0.1_blueprint-D97757?style=flat-square)](#roadmap)
+[![Status: v0.3 Release Ready](https://img.shields.io/badge/status-v0.3_release_ready-D97757?style=flat-square)](#roadmap)
 [![Ecosystem: TypeScript / JS](https://img.shields.io/badge/ecosystem-TS_%2F_JS-191919?style=flat-square)](#supported-ecosystems--lockfiles)
 [![Mode: Local-First & Offline](https://img.shields.io/badge/mode-local--first_%2F_offline-5C5A55?style=flat-square)](#privacy--offline-guarantee)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2E5A44?style=flat-square)](LICENSE)
 
 ---
 
 ## Why Sieve Exists
 
-Reading `package.json` or running a flat vulnerability scanner rarely tells engineers the truth about a codebase. **Zetilace Sieve** maps the full dependency graph and inspects real AST usage so every finding is backed by verifiable evidence instead of opaque risk scores.
+Reading `package.json` or running a flat vulnerability scanner rarely tells engineers the truth about a codebase. **Zetilace Sieve** maps the full dependency graph, inspects real AST usage, and follows reachable call sites so every finding is backed by exact, verifiable evidence instead of opaque risk scores.
 
-Sieve is built to answer six concrete questions:
+Sieve answers six concrete questions:
 
 1. Is each declared package **actually used**? *(v0.1)*
 2. **Which files and lines** depend on each package? *(v0.1)*
@@ -37,63 +38,119 @@ Every package in a workspace is classified with explicit proof strength:
 
 ## Supported Ecosystems & Lockfiles
 
-- **Targets:** Node.js, React (Vite/SPA), Next.js (App & Pages Router, with `"use client"` / `"use server"` boundary tagging), React Native & Expo (platform extensions, config plugins, Flow syntax fallback), and monorepos.
+- **Targets:** Node.js, React (Vite/SPA), Next.js (App & Pages Router, with `"use client"` / `"use server"` boundary tagging), React Native & Expo (platform extensions, config plugins, Flow syntax fallback), and npm/pnpm/yarn/bun monorepos.
 - **Lockfiles:** `package-lock.json` (v2/v3; partial warning on v1), `pnpm-lock.yaml` (v6/v9), `yarn.lock` (Classic v1 & Berry YAML), and `bun.lock` (text JSONC). Binary `bun.lockb` emits an explicit guidance error.
 
-## Quickstart *(Available upon v0.1 Release)*
+## Install
 
-> Note: This repository is currently in active pre-v0.1 development. Once `@zetilace/sieve` is built locally or published:
+**Requirements:** Node.js `>=22.18.0`; npm, pnpm, or another Node package manager. The repository itself is developed with `pnpm@12.30.1` (see `packageManager` in `package.json`).
 
 ```bash
-# Install globally or run via pnpm/npx
+# Once published to the npm registry
 pnpm add -D @zetilace/sieve
+# or globally
+pnpm add -g @zetilace/sieve
+```
 
-# Run a deterministic local scan
+> **Release status:** Source-complete through Phase 10 (v0.3 release readiness). Registry publication of `@zetilace/sieve` and `@zetilace/sieve-mcp` is pending final release checks; until then, build and run directly from this monorepo:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+node packages/cli/dist/index.js scan . --offline
+```
+
+## Quickstart
+
+```bash
+# Deterministic local dependency + usage scan
 zsieve scan .
 
-# Inspect transitive chains and code usages for a specific package
+# Machine-readable canonical JSON (schemaVersion 1.0.0, no timestamp)
+zsieve scan . --offline --format json --out sieve-report.json
+
+# Inspect transitive chains and direct code usages for a specific package
 zsieve trace lodash --max-paths 5
 
 # List unused, phantom, and indeterminate packages (CI-friendly)
 zsieve unused . --fail-on-unused
 
 # Generate a standalone offline editorial HTML report (print-to-PDF ready)
-zsieve report . --out sieve-report.html --theme light
+zsieve report . --offline --out sieve-report.html --theme light
 
 # Import an offline OSV snapshot and prove vulnerability reachability
 zsieve intel sync --from osv-snapshot/ --cache-dir .sieve
-zsieve reach . --cache-dir .sieve --format json
+zsieve reach . --offline --cache-dir .sieve --format json
 
 # Compare two local package API surfaces and map affected call sites
-zsieve impact report-kit fixtures/impact-dts/from fixtures/impact-dts/to --dir fixtures/impact-dts/app
+zsieve impact report-kit fixtures/impact-dts/from fixtures/impact-dts/to --dir fixtures/impact-dts/app --offline
 ```
 
-### CLI Commands
-
-| Command | Milestone | Purpose |
-| :--- | :---: | :--- |
-| `zsieve scan [dir]` | v0.1 | Full graph + usage scan (`--format text\|json\|sarif\|html`, `--adapter`, `--cache-dir`, `--offline`, `--fail-on`, `--deterministic`) |
-| `zsieve trace <pkg>` | v0.1 | Shortest transitive paths and direct code usages (`--workspace`, `--max-paths`, `--format`) |
-| `zsieve unused [dir]` | v0.1 | Focused list of `UNUSED`, `PHANTOM`, and `INDETERMINATE` dependencies |
-| `zsieve report [dir]` | v0.1 | Standalone offline HTML report styled in Zetilace *Warm Editorial Minimalism* |
-| `zsieve intel sync` / `status` | v0.2 | Import and inspect offline OSV snapshots in a local SQLite cache |
-| `zsieve reach [dir]` | v0.2 | Boundary-aware call-graph vulnerability reachability proofs (`--advisory`, `--cache-dir`, `--format text\|json\|sarif\|html`, `--out`) |
-| `zsieve impact <pkg> <from> <to>` | v0.3 | `.d.ts` public API surface diff mapped to affected repo call sites (`--dir`, `--format text\|json\|html`, `--out`, `--adapter`, `--offline`, `--no-color`) |
+### CLI Reference
 
 Both `zsieve` and `sieve` are exposed as CLI binaries (`zsieve` avoids collisions with RFC 5228 mail-filter tooling).
+
+| Command | Milestone | Purpose and flags |
+| :--- | :---: | :--- |
+| `zsieve scan [dir]` | v0.1 | Full graph + usage scan. `--format text\|json\|sarif\|html`, `--out`, `--adapter auto\|node\|react\|next\|expo`, `--cache-dir`, `--offline`, `--fail-on none\|phantom\|unused\|reachable`, `--no-color` |
+| `zsieve trace <pkg>` | v0.1 | Shortest transitive paths and direct code usages. `--dir`, `--workspace`, `--max-paths 1..1000`, `--format text\|json`, `--no-color` |
+| `zsieve unused [dir]` | v0.1 | Focused list of `UNUSED`, `PHANTOM`, and `INDETERMINATE` dependencies. `--include-dev`, `--format text\|json`, `--fail-on-unused`, `--no-color` |
+| `zsieve report [dir]` | v0.1 | Standalone offline HTML report styled in Zetilace *Warm Editorial Minimalism*. `--out`, `--theme light\|dark`, `--title`, `--format html\|json\|sarif`, `--adapter`, `--cache-dir`, `--offline` |
+| `zsieve intel sync` | v0.2 | Import an offline OSV snapshot into the local SQLite cache. `--from <path>` (required), `--cache-dir` (default `.sieve`), `--format text\|json` |
+| `zsieve intel status` | v0.2 | Show local intel cache status. `--cache-dir`, `--format text\|json` |
+| `zsieve reach [dir]` | v0.2 | Boundary-aware call-graph vulnerability reachability proofs. `--advisory`, `--cache-dir` (default `.sieve`), `--format text\|json\|sarif\|html`, `--out`, `--adapter`, `--offline`, `--no-color` |
+| `zsieve impact <pkg> <from> <to>` | v0.3 | `.d.ts` public API surface diff mapped to affected repo call sites. `<from>`/`<to>` accept local package directories, `.d.ts` files, `.tgz` tarballs, or offline version labels. `--dir`, `--format text\|json\|html`, `--out`, `--adapter`, `--offline`, `--no-color` |
 
 ### Exit Codes
 
 - `0` — Completed cleanly and passed policy threshold.
 - `1` — Completed cleanly; `--fail-on` / `--fail-on-unused` policy triggered.
-- `2` — Invalid input, missing manifest, or unsupported binary lockfile.
+- `2` — Invalid input, missing manifest, missing/invalid intel cache, or unsupported binary lockfile.
 - `3` — Unexpected internal runtime error.
+
+## MCP Server (`@zetilace/sieve-mcp`)
+
+Sieve ships an **optional, isolated read-only MCP server** for AI coding agents. It exposes structured tools over stdio so agents can verify dependency consequences before changing `package.json` or source code.
+
+- **Packaging:** `@zetilace/sieve-mcp` is a separate package with binaries `zsieve-mcp` and `sieve-mcp`. The core CLI (`@zetilace/sieve`) never imports it and does not depend on it or on `@modelcontextprotocol/sdk`.
+- **Workspace root:** Pass `--root <dir>` or set `SIEVE_MCP_ROOT` (fallback: current working directory). Every tool path is a relative path resolved inside this canonical workspace root; absolute paths, `..` traversal segments, missing paths, and symlink escapes are rejected.
+- **Read-only contract:** Every tool is registered with `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: false`. Input schemas are strict and reject unknown keys.
+- **Deterministic output:** Tools return deterministic JSON text content with `schemaVersion: "1.0.0"` and no `generatedAt` timestamp.
+
+| MCP Tool | Inputs | Output |
+| :--- | :--- | :--- |
+| `sieve_scan` | `path?` (default `.`), `adapter?` (`auto`), `offline?` (`true`), `cacheDir?` | Canonical `SieveReport` JSON |
+| `sieve_trace` | `packageName` (required), `path?`, `workspace?`, `maxPaths?` (1–1000, default `5`) | Deterministic trace JSON (versions, shortest paths, usages) |
+| `sieve_unused` | `path?`, `includeDev?` (`false`) | Deterministic findings JSON (`UNUSED`, `PHANTOM`, `INDETERMINATE`) |
+| `sieve_reachability` | `path?`, `advisory?`, `cacheDir?` (default `.sieve`), `adapter?`, `offline?` (`true`) | Canonical `SieveReport` JSON with reachability proofs |
+| `sieve_impact` | `packageName`, `from`, `to`, `path?`, `adapter?`, `offline?` (`true`) | Canonical `SieveReport` JSON with change impact records |
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "sieve": {
+      "command": "zsieve-mcp",
+      "args": ["--root", "/absolute/path/to/workspace"]
+    }
+  }
+}
+```
+
+For a local source checkout before npm publication:
+
+```bash
+pnpm build
+node packages/mcp/dist/index.js --root "$PWD"
+```
 
 ## Privacy & Offline Guarantee
 
 - **Zero telemetry.** Sieve never collects analytics or phone-home metrics.
-- **Zero code upload.** Manifests, lockfiles, and source files stay on your machine or CI runner.
-- **Offline HTML reports.** Reports contain zero external CDN requests, fonts, or third-party scripts.
+- **Zero code upload.** Manifests, lockfiles, source files, and intel snapshots stay on your machine or CI runner.
+- **Zero network calls.** `scan`, `trace`, `unused`, `report`, `reach`, `impact`, and all MCP tools operate on local data only. Intel snapshots are imported explicitly from local files via `zsieve intel sync --from <path>`.
+- **Offline HTML reports.** Generated reports contain zero external CDN requests, fonts, scripts, or links; files are self-contained and print-to-PDF ready.
 - **Deterministic output.** Identical inputs produce byte-identical JSON (`schemaVersion: "1.0.0"`), excluding explicit timestamps.
 
 ## Monorepo Architecture
@@ -110,30 +167,43 @@ sieve/
 │   ├── cli/            # @zetilace/sieve — thin CLI entrypoint (zsieve / sieve)
 │   └── mcp/            # @zetilace/sieve-mcp — optional read-only MCP server (v0.3)
 ├── fixtures/           # Deterministic test repositories
-└── docs/               # Specifications, schema, architecture & design tokens
+├── docs/               # Specifications, schema, architecture, design & teardown methods
+└── .github/workflows/  # CI: typecheck, lint, test, build, self-scan, MCP smoke check
 ```
 
-## Local Development
+## Local Development & Verification
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
 pnpm test
 pnpm build
 
-# Dogfooding: scan Sieve's own repository once CLI is built
-node packages/cli/dist/index.js scan .
+# Dogfooding: scan Sieve's own repository with the built CLI
+node packages/cli/dist/index.js scan . --offline --format json --out /tmp/sieve-self-scan.json
+
+# MCP binary smoke check
+node packages/mcp/dist/index.js --help
+node packages/mcp/dist/index.js --version
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for invariants and contribution guidelines.
+CI runs the same checks on every push and pull request (`.github/workflows/ci.yml`). See [CONTRIBUTING.md](CONTRIBUTING.md) for invariants and contribution guidelines.
+
+## Self-Audit Snapshot (Phase 10)
+
+Sieve audits itself with the built CLI (`node packages/cli/dist/index.js scan . --offline --format json`):
+
+- **Repository self-scan:** 9 workspaces, 316 graph nodes, 54 direct declared records, 290 transitive nodes, 2 duplicate package groups, 1 cycle, **23 `USED` / 11 `CONFIG_OR_PLUGIN` / 23 `INTERNAL_WORKSPACE`**, 0 `UNUSED`, 0 `PHANTOM`, 0 `INDETERMINATE`, 0 diagnostics.
+- **`@zetilace/sieve` runtime closure:** **8 direct runtime declarations** — 6 internal workspace packages (`analyzer`, `graph`, `impact`, `intel`, `reachability`, `reporter`) plus 2 external packages (`citty@0.2.2`, `valibot@1.6.0`). Reachable runtime closure from the self-scan graph: **63 nodes** (6 internal workspaces + 57 external packages, of which 37 are optional platform-specific oxc bindings and 20 are non-optional external packages). Its 2 `devDependencies` (`tsup`, `vitest`) are excluded.
+- **MCP isolation:** `@modelcontextprotocol/sdk@1.32.3` and `zod@4.6.7` are dependencies of `@zetilace/sieve-mcp` only and are not reachable from the `@zetilace/sieve` CLI runtime closure.
 
 ## Roadmap
 
-- **v0.1 (MVP):** Graph Engine, AST Code Usage Analyzer, 4 framework adapters, JSON/SARIF/HTML editorial reporter, CLI, and self-scan dogfooding.
-- **v0.2:** Offline OSV intelligence (`@zetilace/sieve-intel`) and lazy TS call-graph reachability (`@zetilace/sieve-reachability`).
-- **v0.3:** `.d.ts` Change Impact Engine (`@zetilace/sieve-impact`) and read-only MCP server (`@zetilace/sieve-mcp`) for AI coding agents.
-- **v1.0:** Hardened fixtures, published open-source teardown benchmarks, and stable schema `1.0.0`.
+- **v0.1 (MVP):** Graph Engine, AST Code Usage Analyzer, 4 framework adapters, JSON/SARIF/HTML editorial reporter, CLI, and self-scan dogfooding. **Complete.**
+- **v0.2:** Offline OSV intelligence (`@zetilace/sieve-intel`) and lazy TS call-graph reachability (`@zetilace/sieve-reachability`). **Complete.**
+- **v0.3:** `.d.ts` Change Impact Engine (`@zetilace/sieve-impact`) and read-only MCP server (`@zetilace/sieve-mcp`) for AI coding agents. **Complete.**
+- **v1.0 readiness:** Hardened fixtures, CI workflow, reproducible real-world OSS teardown methodology, complete reference documentation, and release checklist. **Complete — registry publication pending final availability/version checks.**
 
 ## Engineering Philosophy & Contact
 
@@ -148,4 +218,4 @@ Website: [zetilace.vercel.app](https://zetilace.vercel.app/) · GitHub: [@zetila
 
 ## License
 
-See [LICENSE](LICENSE) for full license terms.
+Released under the **MIT License**. Copyright (c) 2026 Zetilace Group. See [LICENSE](LICENSE) for full terms.

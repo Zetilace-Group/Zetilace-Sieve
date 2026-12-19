@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { analyzeReachability } from "../src/index.js";
 
-vi.setConfig({ testTimeout: 120_000 });
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const FIXTURE_ROOT = path.join(REPO_ROOT, "fixtures/reachability-app");

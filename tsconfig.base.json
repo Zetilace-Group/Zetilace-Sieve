@@ -36,7 +36,8 @@
       "@zetilace/sieve-intel": ["./packages/intel/src/index.ts"],
       "@zetilace/sieve-reachability": ["./packages/reachability/src/index.ts"],
       "@zetilace/sieve-impact": ["./packages/impact/src/index.ts"],
-      "@zetilace/sieve-reporter": ["./packages/reporter/src/index.ts"]
+      "@zetilace/sieve-reporter": ["./packages/reporter/src/index.ts"],
+      "@zetilace/sieve-mcp": ["./packages/mcp/src/index.ts"]
     }
   }
 }

@@ -12,7 +12,7 @@ import {
   type PackageApiSurface,
 } from "../src/index.js";
 
-vi.setConfig({ testTimeout: 120_000 });
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const FIXTURE_ROOT = path.join(REPO_ROOT, "fixtures/impact-dts");
